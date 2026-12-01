@@ -87,6 +87,13 @@
     .btn-danger:hover { background: #ef4444; border-color: #ef4444; }
     .btn-sm { padding: 5px 11px; font-size: 12px; border-radius: 7px; }
     .btn-danger-sm { padding: 5px 11px; font-size: 12px; border-radius: 7px; color: #fca5a5; border-color: #7f1d1d; }
+    .btn-mapping-active {
+      background: rgba(6, 182, 212, 0.24);
+      border-color: #06b6d4;
+      color: #67e8f9;
+      box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.2);
+    }
+    .btn-mapping-active:hover { background: rgba(6, 182, 212, 0.34); border-color: #22d3ee; }
 
     /* ================= 采集师傅极简视图样式 ================= */
     .op-wrap {
@@ -467,6 +474,7 @@
     <div class="inline-flex">
       <span id="vehicleBadge" class="badge">车辆: --</span>
       <span id="diskBadge" class="badge">剩余空间: --</span>
+      <button id="btnMappingToggle" class="btn-sm" onclick="toggleMappingMode()" title="默认省空间16位；点击切换为高精度32位建图采集">建图采集</button>
       <button id="btnModeToggle" class="btn-sm" onclick="toggleViewMode()">工程师设置</button>
     </div>
   </header>
@@ -778,6 +786,7 @@
 
   <script>
     let viewMode = 'operator'; // 默认进入采集师傅极简模式
+    let isMappingMode = false; // false = 默认 float16, true = 建图 float32
     let selectedOpTag = '';
     let currentFilter = 'ALL';
     let currentCameras = [];
@@ -802,6 +811,18 @@
       }
       refreshStatus();
       refreshEpisodes(true);
+    }
+
+    async function toggleMappingMode() {
+      const targetMapping = !isMappingMode;
+      const res = await api('/api/system/lidar_dtype', 'POST', { mapping_mode: targetMapping });
+      if (res.ok) {
+        isMappingMode = !!res.mapping_mode;
+        setDualToast((isMappingMode ? '🗺️ ' : '✅ ') + (res.message || ''));
+      } else {
+        setDualToast('⚠️ ' + (res.message || res.error || '切换失败'));
+      }
+      refreshStatus();
     }
 
     function toggleOpScene(chipEl) {
@@ -947,15 +968,25 @@
       document.getElementById('btnOpStart').disabled = true;
       document.getElementById('btnStart').disabled = true;
       setDualToast('⏳ 正在准备传感器并开启采集...');
-      const tagsRaw = (viewMode === 'operator')
-        ? selectedOpTag
-        : (document.getElementById('recTagsInput')?.value || '').trim();
+      let tagsList = [];
+      if (viewMode === 'operator') {
+        if (selectedOpTag) tagsList.push(selectedOpTag);
+      } else {
+        const rawT = (document.getElementById('recTagsInput')?.value || '').trim();
+        if (rawT) tagsList.push(...rawT.split(/[,，;；]+/).map(s => s.trim()).filter(Boolean));
+      }
+      if (isMappingMode && !tagsList.includes('建图采集')) {
+        tagsList.unshift('建图采集');
+      }
+      const tagsRaw = tagsList.join(', ');
       const noteRaw = (viewMode === 'operator')
         ? ''
         : (document.getElementById('recNoteInput')?.value || '').trim();
       const res = await api('/api/record/start', 'POST', { tags: tagsRaw, note: noteRaw });
       if (res.ok) {
-        setDualToast('🔴 正在采集中... 完成后请点击【结束并保存】。');
+        setDualToast(isMappingMode
+          ? '🗺️ 正在【建图采集 (高精度32位)】中... 完成后请点击【结束并保存】。'
+          : '🔴 正在采集中... 完成后请点击【结束并保存】。');
       } else {
         setDualToast('❌ 启动采集失败: ' + (res.error || '请重试'));
       }
@@ -1110,9 +1141,21 @@
 
         const rec = st.recording || {};
         const isRec = !!rec.recording;
+        isMappingMode = !!st.mapping_mode;
+        const mapBtn = document.getElementById('btnMappingToggle');
+        if (mapBtn) {
+          mapBtn.className = isMappingMode ? 'btn-sm btn-mapping-active' : 'btn-sm';
+          mapBtn.textContent = isMappingMode ? '🗺️ 建图采集: 开 (32位)' : '建图采集';
+          mapBtn.disabled = isRec;
+          mapBtn.title = isRec
+            ? '正在采集中，结束当前录制后可切换'
+            : (isMappingMode ? '当前为32位高精度建图模式，点击切回默认16位省空间模式' : '默认16位省空间模式，点击开启32位高精度建图采集');
+        }
         document.getElementById('opHeroCard').className = 'op-hero-card' + (isRec ? ' recording' : '');
         document.getElementById('opRecDot').className = 'dot ' + (isRec ? 'live' : (rdy.all_ready ? 'online' : ''));
-        document.getElementById('opRecStateText').textContent = isRec ? '正在采集中' : '空闲待命';
+        document.getElementById('opRecStateText').textContent = isRec
+          ? (rec.lidar_dtype === 'float32' ? '正在建图采集中 (32位)' : '正在采集中')
+          : (isMappingMode ? '准备就绪 · 建图采集模式' : '空闲待命');
         document.getElementById('opRecClock').textContent = isRec ? fmtClock(rec.duration_s) : '00:00';
         document.getElementById('opSceneSelector').style.display = isRec ? 'none' : 'flex';
         document.getElementById('opIdleActions').style.display = isRec ? 'none' : 'block';

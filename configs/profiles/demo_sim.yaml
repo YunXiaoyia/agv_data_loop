@@ -59,6 +59,7 @@ alignment:
   max_episode_seconds: 120.0
   flush_every_frames: 30
   video_backend: "raw_bmp"
+  lidar_dtype: "float16"
 
 storage:
   root_dir: "./data_store_sim"

@@ -746,12 +746,83 @@ class TestAuditRegressions(unittest.TestCase):
                 self.assertIn("operatorView", html)
                 self.assertIn("engineerView", html)
                 self.assertIn("开始采集", html)
+                self.assertIn("建图采集", html)
             finally:
                 srv.shutdown()
                 srv.server_close()
                 eng.stop()
 
-            # 6. Verify indoor cotton warehouse readiness (imu+rtk online, localization offline -> ready!)
+            # 6. Verify default float16 vs one-click float32 mapping mode toggle & mid-record lock
+            cfg_dt = load_config("demo_sim", apply_runtime_overrides=False)
+            self.assertEqual(cfg_dt.alignment.lidar_dtype, "float16")
+            cfg_dt.storage.root_dir = str(Path(tmp) / "store_dtype")
+            cfg_dt.upload.auto_upload = False
+            cfg_dt.alignment.rate_hz = 10.0
+            cfg_dt.alignment.video_backend = "builtin_mp4"
+
+            eng_dt = DataLoopEngine(cfg_dt, base_dir=standalone_dir)
+            eng_dt.start()
+            srv_dt = AgvLoopHttpServer(("127.0.0.1", 0), eng_dt)
+            th_dt = threading.Thread(target=srv_dt.serve_forever, daemon=True)
+            th_dt.start()
+            base_dt = f"http://127.0.0.1:{srv_dt.server_address[1]}"
+            try:
+                # Wait for sim lidar buffer
+                deadline = time.time() + 4.0
+                while time.time() < deadline:
+                    if eng_dt.lidar_buffers["main_lidar"].latest_sample() is not None:
+                        break
+                    time.sleep(0.05)
+
+                # Record default episode -> must be float16
+                eng_dt.start_recording(note="default_f16")
+                # Attempting to switch lidar_dtype while recording must return 409 Conflict
+                req_conflict = urllib.request.Request(
+                    f"{base_dt}/api/system/lidar_dtype",
+                    data=b'{"mapping_mode": true}',
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx_409:
+                    urllib.request.urlopen(req_conflict, timeout=5.0)
+                self.assertEqual(ctx_409.exception.code, 409)
+
+                time.sleep(0.35)
+                ep16 = eng_dt.stop_recording(wait=True)["episode"]
+                self.assertIsNotNone(ep16)
+                self.assertEqual(ep16["valid_status"], "VALID", msg=str(ep16["valid_errors"]))
+                z16 = Path(ep16["local_dir"]) / "data.zarr" / "lidars" / "main_lidar" / "lidar_data"
+                z16_meta = json.loads((z16 / ".zarray").read_text(encoding="utf-8"))
+                self.assertEqual(z16_meta["dtype"], "<f2")
+
+                # Switch to mapping_mode (float32) via API
+                req_map = urllib.request.Request(
+                    f"{base_dt}/api/system/lidar_dtype",
+                    data=b'{"mapping_mode": true}',
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req_map, timeout=5.0) as r_map:
+                    res_map = json.loads(r_map.read().decode("utf-8"))
+                self.assertTrue(res_map["ok"])
+                self.assertEqual(res_map["lidar_dtype"], "float32")
+                self.assertTrue(res_map["mapping_mode"])
+
+                eng_dt.start_recording(note="mapping_f32", tags="建图采集")
+                time.sleep(0.35)
+                ep32 = eng_dt.stop_recording(wait=True)["episode"]
+                self.assertIsNotNone(ep32)
+                self.assertEqual(ep32["valid_status"], "VALID", msg=str(ep32["valid_errors"]))
+                z32 = Path(ep32["local_dir"]) / "data.zarr" / "lidars" / "main_lidar" / "lidar_data"
+                z32_meta = json.loads((z32 / ".zarray").read_text(encoding="utf-8"))
+                self.assertEqual(z32_meta["dtype"], "<f4")
+                self.assertIn("建图采集", ep32["tags"])
+            finally:
+                srv_dt.shutdown()
+                srv_dt.server_close()
+                eng_dt.stop()
+
+            # 7. Verify indoor cotton warehouse readiness (imu+rtk online, localization offline -> ready!)
             cfg_indoor = AppConfig(vehicle_id="clamp_car_indoor", simulation_mode=False)
             cfg_indoor.can_chassis.enabled = True
             cfg_indoor.can_ins.enabled = True

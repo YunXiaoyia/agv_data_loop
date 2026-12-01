@@ -521,6 +521,33 @@ class DataLoopEngine:
     def can_status(self) -> Dict[str, Any]:
         return inspect_can_status(self.cfg)
 
+    def set_lidar_dtype(self, lidar_dtype: str) -> Dict[str, Any]:
+        """Switch LiDAR storage precision between 'float16' (default) and 'float32' (SLAM mapping)."""
+        norm = str(lidar_dtype or "").strip().lower()
+        if norm not in ("float16", "float32"):
+            raise ValueError(f"Unsupported lidar_dtype: {lidar_dtype!r} (expected 'float16' or 'float32')")
+        if self.is_recording():
+            return {
+                "ok": False,
+                "recording": True,
+                "lidar_dtype": self.cfg.alignment.lidar_dtype,
+                "mapping_mode": self.cfg.alignment.lidar_dtype == "float32",
+                "message": "当前正在采集中，请先点击【结束并保存】后再切换建图采集模式。",
+            }
+        self.cfg.alignment.lidar_dtype = norm
+        is_map = norm == "float32"
+        msg = (
+            "已开启【建图采集】模式：点云按高精度 float32 落盘（适合 SLAM 建图）；日常采集再次点击可切回标准省空间模式。"
+            if is_map
+            else "已切回标准训练采集模式：点云按 float16 省空间落盘。"
+        )
+        return {
+            "ok": True,
+            "lidar_dtype": norm,
+            "mapping_mode": is_map,
+            "message": msg,
+        }
+
     def _missing_ros2_sensors(self) -> List[str]:
         now = time.time()
         missing: List[str] = []
@@ -665,6 +692,8 @@ class DataLoopEngine:
             "max_episode_seconds": self.cfg.alignment.max_episode_seconds,
             "max_disk_usage_pct": self.cfg.storage.max_disk_usage_pct,
             "rate_hz": self.cfg.alignment.rate_hz,
+            "lidar_dtype": self.cfg.alignment.lidar_dtype,
+            "mapping_mode": self.cfg.alignment.lidar_dtype == "float32",
         }
 
     def _build_diagnostics(self, sensors_health: List[Dict[str, Any]]) -> List[Dict[str, str]]:
@@ -898,6 +927,7 @@ class DataLoopEngine:
                 {
                     "recording": True,
                     "episode_id": rec.episode_id,
+                    "lidar_dtype": rec.lidar_dtype,
                     "num_frames": rec.num_frames,
                     "duration_s": round(rec.duration_s, 1),
                     "takeover_count": sum(
@@ -916,6 +946,8 @@ class DataLoopEngine:
             "vehicle_id": self.cfg.vehicle_id,
             "profile_name": self.cfg.profile_name,
             "rate_hz": self.cfg.alignment.rate_hz,
+            "lidar_dtype": self.cfg.alignment.lidar_dtype,
+            "mapping_mode": self.cfg.alignment.lidar_dtype == "float32",
             "simulation_mode": self.cfg.simulation_mode,
             "auto_bringup_sensors": self.cfg.auto_bringup_sensors,
             "readiness": readiness,

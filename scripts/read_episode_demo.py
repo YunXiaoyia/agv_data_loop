@@ -61,6 +61,7 @@ def read_episode_summary(episode_dir: Path, sample_frame: int = 0) -> Dict[str, 
         end = start + (int(llen[idx]) if len(llen) else 0)
         frame_pts = ldata[start:end]
         out["lidars"][lname] = {
+            "dtype": str(ldata.dtype),
             "total_points": int(ldata.shape[0]),
             "sample_frame_points": int(frame_pts.shape[0]),
         }

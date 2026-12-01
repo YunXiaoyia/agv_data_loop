@@ -74,6 +74,7 @@ class AlignmentConfig:
     max_episode_seconds: float = 300.0
     flush_every_frames: int = 50
     video_backend: str = "raw_bmp"  # "raw_bmp" | "raw_png" | "auto" | "gstreamer_nvenc" | "opencv" | "ffmpeg" | "builtin_mp4"
+    lidar_dtype: str = "float16"  # "float16" (default training) | "float32" (SLAM mapping)
     enable_raw_streams: bool = True
 
 
@@ -157,6 +158,10 @@ class AppConfig:
             raise ValueError(f"Invalid alignment.rate_hz: {self.alignment.rate_hz}")
         if self.alignment.flush_every_frames < 1:
             raise ValueError("alignment.flush_every_frames must be >= 1")
+        norm_ldtype = str(self.alignment.lidar_dtype or "float16").strip().lower()
+        if norm_ldtype not in ("float16", "float32"):
+            raise ValueError(f"Invalid alignment.lidar_dtype: {self.alignment.lidar_dtype!r}")
+        self.alignment.lidar_dtype = norm_ldtype
         if self.upload.chunk_size_mb < 1:
             raise ValueError("upload.chunk_size_mb must be >= 1")
         seen_names = set()
