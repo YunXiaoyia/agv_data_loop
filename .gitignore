@@ -1,0 +1,29 @@
+# 本地采集数据仓库与导出缓存（严禁随代码提交入库）
+data_store*/
+export_*/
+.upload_cache/
+*.db
+*.db-shm
+*.db-wal
+*.tar
+*.mp4
+*.zarr/
+*.tmp
+
+# 界面热保存的本机运行期配置与本车默认 profile 标记
+configs/runtime_*.json
+configs/default_profile.txt
+
+# 自带传感器驱动编译产物与本地编译的 hook 动态库
+driver_ws/build/
+driver_ws/install/
+driver_ws/log/
+configs/dds/*.so
+
+# Python 构建与测试产物
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/

@@ -1,0 +1,114 @@
+VERSION ""
+
+
+NS_ : 
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+	BO_TX_BU_
+	BA_DEF_REL_
+	BA_REL_
+	BA_DEF_DEF_REL_
+	BU_SG_REL_
+	BU_EV_REL_
+	BU_BO_REL_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_: VCU ADAS
+
+
+BO_ 2348918183 Steer_Feedback: 8 Vector__XXX
+ SG_ steer_angle_fb : 0|16@1+ (0.1,-1575) [-1575|4978.5] "" Vector__XXX
+
+BO_ 2348983719 Drive_Feedback: 8 Vector__XXX
+ SG_ Veh_working_state : 34|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Veh_running_state : 36|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ V_speed : 24|8@1+ (0.5,0) [0|127.5] "" Vector__XXX
+ SG_ Request_Enter_AUTO : 4|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Parking_Status : 2|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Gear_signal : 0|2@1+ (1,0) [-2|1] "" Vector__XXX
+ SG_ Emergency_break : 38|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Break_state : 32|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Break_padel : 16|8@1+ (0.4,0) [0|102] "" Vector__XXX
+ SG_ AUTO_Switch : 6|2@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ ACC_pedal : 8|8@1+ (0.4,0) [0|102] "" Vector__XXX
+
+BO_ 2349115301 New_ZT_A7A5_dengguang: 8 ADAS
+ SG_ Wiper_control : 56|8@1+ (1,0) [0|255] ""  VCU
+ SG_ Horn_control : 48|8@1+ (1,0) [0|255] ""  VCU
+ SG_ Mittertor : 42|2@1+ (1,0) [0|255] ""  VCU
+ SG_ front_door : 40|2@1+ (1,0) [0|3] ""  VCU
+ SG_ backup_ight : 37|1@1+ (1,0) [0|1] ""  VCU
+ SG_ Hazard_warning_lamp : 36|1@1+ (1,0) [0|1] ""  VCU
+ SG_ High_and_low_beam_lamp : 34|2@1+ (1,0) [0|3] ""  VCU
+ SG_ cornering_lamp : 32|2@1+ (1,0) [0|3] ""  VCU
+ SG_ Driving_mode : 1|2@1+ (1,0) [0|3] ""  VCU
+ SG_ Self_inspection : 6|2@1+ (1,0) [0|3] ""  VCU
+ SG_ Reserve_8 : 44|4@1+ (1,0) [0|3] ""  VCU
+ SG_ Reserve_7 : 38|2@1+ (1,0) [0|1] ""  VCU
+ SG_ Reserve_6 : 8|24@1+ (1,0) [0|16777215] ""  VCU
+ SG_ Reserve_5 : 3|3@1+ (1,0) [0|7] ""  VCU
+ SG_ Reserve_4 : 0|1@1+ (1,0) [0|1] ""  VCU
+
+BO_ 2349049765 New_ZT_A7A5_zhidong: 8 ADAS
+ SG_ Target_deceleration : 0|16@1+ (0.00048828125,-15.687) [-15.687|16.31251171875] ""  VCU
+ SG_ Reserve_3 : 32|24@1+ (1,0) [0|16777215] ""  VCU
+ SG_ Parking : 24|8@1+ (1,0) [0|255] ""  VCU
+ SG_ life3 : 56|8@1+ (1,0) [0|255] ""  VCU
+ SG_ control_model : 16|8@1+ (1,0) [0|255] ""  VCU
+
+BO_ 2348984229 New_ZT_A7A5_qudong: 8 ADAS
+ SG_ life_2 : 56|8@1+ (1,0) [0|255] ""  VCU
+ SG_ Gear_request : 16|8@1+ (1,0) [0|255] ""  VCU
+ SG_ Driving_torque : 0|16@1+ (1,-5000) [-5000|60535] ""  VCU
+ SG_ Decision_system_failure : 48|8@1+ (1,0) [0|255] ""  VCU
+ SG_ Braking_torque : 32|16@1+ (1,-5000) [-5000|60535] ""  VCU
+ SG_ Accelerator_anti_false_stepping : 24|8@1+ (1,0) [0|255] ""  VCU
+
+BO_ 2348918693 New_ZT_A7A5_zhuanxiang: 8 ADAS
+ SG_ Steering_wheel_steering_angle : 0|16@1+ (0.1,-1575) [-1575|1575] ""  VCU
+ SG_ Steering_wheel_angular_speed : 32|8@1+ (10,0) [0|2550] ""  VCU
+ SG_ Steering_superimposed_torque : 24|8@1+ (0.1,0) [0|25.5] ""  VCU
+ SG_ Reserve_2 : 40|16@1+ (1,0) [0|65535] ""  VCU
+ SG_ Reserve_1 : 22|2@1+ (1,0) [0|3] ""  VCU
+ SG_ Operating_mode_command : 16|4@1+ (1,0) [0|15] ""  VCU
+ SG_ life : 56|8@1+ (1,0) [0|255] ""  VCU
+ SG_ ECU_status : 20|1@1+ (1,0) [0|1] ""  VCU
+ SG_ Corner_state : 21|1@1+ (1,0) [0|1] ""  VCU
+
+
+
+BA_DEF_  "BusType" STRING ;
+BA_DEF_ BU_  "NodeLayerModules" STRING ;
+BA_DEF_ BU_  "ECU" STRING ;
+BA_DEF_ BU_  "CANoeJitterMax" INT 0 0;
+BA_DEF_ BU_  "CANoeJitterMin" INT 0 0;
+BA_DEF_ BU_  "CANoeDrift" INT 0 0;
+BA_DEF_ BU_  "CANoeStartDelay" INT 0 0;
+BA_DEF_DEF_  "BusType" "";
+BA_DEF_DEF_  "NodeLayerModules" "";
+BA_DEF_DEF_  "ECU" "";
+BA_DEF_DEF_  "CANoeJitterMax" 0;
+BA_DEF_DEF_  "CANoeJitterMin" 0;
+BA_DEF_DEF_  "CANoeDrift" 0;
+BA_DEF_DEF_  "CANoeStartDelay" 0;
+

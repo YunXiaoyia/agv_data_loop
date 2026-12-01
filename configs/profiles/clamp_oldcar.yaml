@@ -1,0 +1,117 @@
+# 旧车 (夹抱叉车 OldCar) 独立数据闭环采集配置
+vehicle_id: "clamp_agv_old_01"
+profile_name: "clamp_oldcar"
+ros2_rmw: "rmw_cyclonedds_cpp"
+auto_bringup_sensors: true    # 启动与开录前自动检查 CAN 网卡及相机/雷达驱动，未启动则自动拉起
+simulation_mode: false
+
+can_chassis:
+  enabled: true
+  channel: "can0"
+  bitrate: 500000
+  protocol: "jiabao_old"        # 解析 0x201~0x204, 0x206, 0x209
+  fork_wheel_offset_mm: 330.0
+  clamp_base_mm: 610.0          # 旧车夹抱基础开度 610mm
+  tolerance_ms: 100.0
+
+can_ins:
+  enabled: true
+  channel: "can1"
+  bitrate: 250000
+  protocol: "huace_ins"
+  leap_seconds: 18.0
+  compute_localization: true
+  world_origin_utm: [526733.0, 4316017.0, 0.0]
+  lever_arm_offset_m: [1.30, 0.60]
+  tolerance_ms: 100.0
+
+cameras:
+  - name: "front_cam"
+    enabled: true
+    source: "ros2"
+    topic: "/front_camera/color/image_raw"
+    msg_type: "Image"
+    device: "/dev/video0"
+    width: 1920
+    height: 1080
+    fps: 30
+    tolerance_ms: 120.0
+
+  - name: "left_cam"
+    enabled: true
+    source: "ros2"
+    topic: "/left_camera/color/image_raw"
+    msg_type: "Image"
+    device: "/dev/video2"
+    width: 1920
+    height: 1080
+    fps: 30
+    tolerance_ms: 120.0
+
+  - name: "right_cam"
+    enabled: true
+    source: "ros2"
+    topic: "/right_camera/color/image_raw"
+    msg_type: "Image"
+    device: "/dev/video4"
+    width: 1920
+    height: 1080
+    fps: 30
+    tolerance_ms: 120.0
+
+lidars:
+  - name: "front_lidar"
+    enabled: true
+    source: "ros2"
+    topic: "/front_points"
+    max_points: 0
+    tolerance_ms: 120.0
+
+  - name: "left_lidar"
+    enabled: true
+    source: "ros2"
+    topic: "/left_lidar"
+    max_points: 0
+    tolerance_ms: 120.0
+
+  - name: "right_lidar"
+    enabled: true
+    source: "ros2"
+    topic: "/right_lidar"
+    max_points: 0
+    tolerance_ms: 120.0
+
+alignment:
+  rate_hz: 10.0
+  master_sensor: "front_cam"
+  fallback_to_clock: true
+  takeover_window_seconds: 3.0
+  max_episode_seconds: 300.0
+  flush_every_frames: 50
+  video_backend: "raw_bmp"
+
+storage:
+  root_dir: "./data_store"
+  max_disk_usage_pct: 85.0
+  max_local_gb: 0.0
+  protect_important_on_gc: true
+
+upload:
+  auto_upload: true
+  target_url: "http://60.28.24.166:9089"
+  chunk_size_mb: 10
+  max_retries: 5
+  timeout_sec: 30.0
+  bandwidth_limit_mbps: 0.0
+  delete_archive_after_upload: true
+  presets:
+    - label: "云服务器 HTTP 断点续传 (60.28.24.166)"
+      url: "http://60.28.24.166:9089"
+    - label: "车载外接移动硬盘 / U盘 (/media/usb)"
+      url: "file:///media/usb/agv_episodes"
+    - label: "本地测试导出目录 (./export_nas)"
+      url: "file://./export_nas"
+
+web:
+  host: "0.0.0.0"
+  port: 8088

@@ -1,0 +1,240 @@
+VERSION ""
+
+
+NS_ : 
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+	BO_TX_BU_
+	BA_DEF_REL_
+	BA_REL_
+	BA_DEF_DEF_REL_
+	BU_SG_REL_
+	BU_EV_REL_
+	BU_BO_REL_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_:
+
+
+BO_ 3221225472 VECTOR__INDEPENDENT_SIG_MSG: 0 Vector__XXX
+ SG_ EBS_StateC : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Retader_State : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Lifting_State : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ HBreak_State : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Gear_State : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ EPS_State : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Engine_State : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ switch_error : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Manual_TakeOver : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Driving_State : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 2553324065 FUEL_INFO: 8 Vector__XXX
+ SG_ FUEL_INFO : 16|8@1+ (0.4,0) [0|102] "" Vector__XXX
+
+BO_ 2566834977 Error_Code_B: 8 Vector__XXX
+ SG_ EPS_ErrorCode : 0|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ EPB_ErrorCode : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ ElectricSYS_ErrorCode : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Break_ErrorCode : 16|16@1+ (1,0) [0|65535] "" Vector__XXX
+
+BO_ 2566834721 Error_Code_A: 8 Vector__XXX
+ SG_ GearBox_ErrorCode : 48|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ Engine_ErrorCode : 8|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ CarFalut_Class : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 2553324833 AC_INFO_A521: 8 Vector__XXX
+ SG_ WindSpeed : 0|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ WindBackTemperatre : 16|8@1+ (1,-40) [-40|215] "" Vector__XXX
+ SG_ DefoggerTemperature : 8|8@1+ (1,-40) [-40|215] "" Vector__XXX
+ SG_ AC_ErrorCode : 24|3@1+ (1,0) [0|7] "" Vector__XXX
+
+BO_ 2553324577 AC_INFO: 8 Vector__XXX
+ SG_ WindMode : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ ACWorkingMode : 50|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Defogger_isON : 42|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ SetTemperature : 32|5@1+ (1,0) [0|31] "" Vector__XXX
+ SG_ Compressor_RPM : 8|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ AC_isON : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2553323809 Light_A121: 8 Vector__XXX
+ SG_ Light_WorkingBack : 10|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Light_Reversing : 8|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Light_Break : 6|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Light_BackRTurn : 2|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Light_BackPOS : 4|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Light_BackLTurn : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2553323553 Light_A021: 8 Vector__XXX
+ SG_ Wiper_isON : 24|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Light_WorkingFront : 14|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Light_Warning : 8|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Light_Side : 16|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Light_RTurn : 2|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Light_POS : 18|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Light_LTurn : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Light_Lowbeam : 4|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Light_Highbeam : 6|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Light_FrontFog : 12|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Horn : 10|2@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2351960865 EBS_Sta: 8 Vector__XXX
+ SG_ EBS_StateA : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 2351960353 TireMsg: 8 Vector__XXX
+ SG_ front_right_tire_velo : 24|8@1+ (0.0625,-7.8125) [-7.8125|8.125] "" Vector__XXX
+ SG_ front_left_tire_velo : 16|8@1+ (0.0625,-7.8125) [-7.8125|8.125] "" Vector__XXX
+ SG_ front_axle_velocity : 0|16@1+ (0.00390625,0) [0|255.99609375] "" Vector__XXX
+ SG_ back_right_tire_velo : 56|8@1+ (0.0625,-7.8125) [-7.8125|8.125] "" Vector__XXX
+ SG_ back_left_tire_velo : 48|8@1+ (0.0625,-7.8125) [-7.8125|8.125] "" Vector__XXX
+
+BO_ 2553343265 Engine_WorkHou: 8 Vector__XXX
+ SG_ Engine_WorkHour : 32|32@1+ (1,0) [0|2097151] "" Vector__XXX
+
+BO_ 2351961121 EPB_info: 8 Vector__XXX
+ SG_ EPBParking_pressure : 24|8@1+ (4.9,-125) [-125|1124.5] "" Vector__XXX
+ SG_ Manual_first_State : 40|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ EPB_Working_State : 16|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ EPB_LowPressure_State : 8|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ EPB_Parking_State : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 2351960609 retarder: 8 Vector__XXX
+ SG_ retarder_torque_percentage : 0|8@1+ (1,125) [125|380] "" Vector__XXX
+
+BO_ 2351960097 Break: 8 Vector__XXX
+ SG_ FrontRightBreak_Pressure : 24|8@1+ (5,0) [0|1275] "" Vector__XXX
+ SG_ FrontLeftBreak_Pressure : 16|8@1+ (5,0) [0|1275] "" Vector__XXX
+ SG_ BackRightBreak_Pressure : 40|8@1+ (5,0) [0|1275] "" Vector__XXX
+ SG_ BackLeftBreak_Pressure : 32|8@1+ (5,0) [0|1275] "" Vector__XXX
+ SG_ ABS_State : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ EBS_StateB : 2|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Break_pedal : 8|8@1+ (0.4,0) [0|102] "" Vector__XXX
+
+BO_ 2351972385 Posture_msg: 8 Vector__XXX
+ SG_ Angle_OFFLimit : 48|8@1- (1,0) [0|0] "" Vector__XXX
+ SG_ widthways_Angle : 16|16@1+ (0.0078125,-200) [-200|311.9921875] "" Vector__XXX
+ SG_ Lifting_Angle : 32|16@1+ (0.0078125,-200) [-200|311.9921875] "" Vector__XXX
+ SG_ lengthways_Angle : 0|16@1+ (0.0078125,-200) [-200|311.9921875] "" Vector__XXX
+
+BO_ 2351968289 Driving_msg: 8 Vector__XXX
+ SG_ Top_Gear : 8|8@1+ (1,-125) [0|0] "" Vector__XXX
+ SG_ Speed_bygear : 16|16@1+ (0.00390625,0) [0|255.99609375] "" Vector__XXX
+ SG_ current_Gear : 0|8@1+ (1,-125) [-125|130] "" Vector__XXX
+
+BO_ 2351956001 Pedal_msg: 8 Vector__XXX
+ SG_ Engine_Flameout : 40|8@1- (1,0) [0|0] "" Vector__XXX
+ SG_ Gas_pedal_percentage_actual : 32|8@1+ (0.4,0) [0|102] "" Vector__XXX
+ SG_ Gas_pedal_percentage : 0|8@1+ (0.4,0) [0|100] "" Vector__XXX
+ SG_ Engine_torque_percentage : 8|8@1+ (1,-125) [-125|130] "" Vector__XXX
+ SG_ Engine_rpm : 16|16@1+ (0.125,0) [0|8191.875] "" Vector__XXX
+
+BO_ 2553345825 Mile_Meter: 8 Vector__XXX
+ SG_ total_miles : 0|32@1+ (5,0) [0|21474836475] "" Vector__XXX
+ SG_ subtotal_miles : 32|32@1+ (5,0) [0|21474836475] "" Vector__XXX
+
+BO_ 2553343521 Engine_Msg: 8 Vector__XXX
+ SG_ UREA_level : 48|8@1+ (0.004,0) [0|1.02] "" Vector__XXX
+ SG_ Engine_oil_temprature : 16|16@1+ (0.03125,-273) [-273|1774.96875] "" Vector__XXX
+ SG_ Engine_oil_pressure : 40|8@1+ (4,0) [0|1020] "" Vector__XXX
+ SG_ Engine_oil_level : 32|8@1+ (0.4,0) [0|102] "" Vector__XXX
+ SG_ Engine_coolant_temprature : 0|8@1+ (1,-40) [-40|215] "" Vector__XXX
+
+BO_ 2553347361 Key_ON: 8 Vector__XXX
+ SG_ Key_State : 2|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Battery_Voltage : 32|16@1+ (0.01,0) [0|655.35] "" Vector__XXX
+
+BO_ 2553347617 Fuel_Consum: 8 Vector__XXX
+ SG_ Fuel_consumption_total : 0|32@1+ (0.5,0) [0|2147483647.5] "" Vector__XXX
+ SG_ Fuel_consumption_phour : 32|16@1+ (0.05,0) [0|3276.75] "" Vector__XXX
+ SG_ Fuel_consumption_Last : 48|16@1+ (0.5,0) [0|32767.5] "" Vector__XXX
+
+BO_ 2553341473 Error_02021: 8 Vector__XXX
+ SG_ SelfDrivingCANError : 40|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ GearError_A2M : 32|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ CAN2Error : 42|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ CAN1Error : 41|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ AirJar_LowPressure : 33|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ A2M_Switch_Error : 39|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Engine_StartFail_count : 28|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ ADCU_Lost : 17|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ ADCU_HearbeatError : 16|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ EPB_Offline : 15|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ EPS_Offline : 14|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ EBS_Offline : 13|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ TCU_Offline : 12|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ ECU_Offline : 11|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_LowValt : 2|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_HighValtError : 1|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_HighValt : 3|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ LiftSensor_Offline : 8|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ EPS_LowOil : 5|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Engine_StartFail : 6|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Engine_LowValt : 4|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ AngleSensor_Offline : 7|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_LowValtError : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Steer_TakeOver : 44|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Gas_pedal_TakeOver : 36|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ EPB_TakeOver : 37|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ flame_out_error : 24|4@1+ (1,0) [0|15] "" Vector__XXX
+
+BO_ 2553339937 CAR_Error: 8 Vector__XXX
+ SG_ Tire_Pressure_Error : 59|3@1+ (1,0) [0|7] "" Vector__XXX
+ SG_ Gearbox_Error : 8|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ EPS_Error : 24|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ EPB_Error : 32|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Engine_Error : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Electric_Error : 56|3@1+ (1,0) [0|7] "" Vector__XXX
+ SG_ EBS_Error : 16|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 2553327649 Car_State: 8 Vector__XXX
+ SG_ EstopState : 56|8@1- (1,0) [-128|127] "" Vector__XXX
+ SG_ Emergency_Break : 34|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Emergency_Steering : 32|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Emergency_Parking : 36|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Car_Control_Mode : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 2351964449 Steer_Feedback: 8 Vector__XXX
+ SG_ A2M_TakeOver : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Wheel_Angle : 0|16@1- (0.01,-50) [-50|50] "" Vector__XXX
+
+BO_ 2553331745 VCU_Error: 8 Vector__XXX
+ SG_ VCU_error : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+
+
+CM_ BO_ 3221225472 "This is a message for not used signals, created by Vector CANdb++ DBC OLE DB Provider.";
+BA_DEF_ SG_  "GenSigSendType" ENUM  "Cyclic","OnWrite","OnWriteWithRepetition","OnChange","OnChangeWithRepetition","IfActive","IfActiveWithRepetition","NoSigSendType";
+BA_DEF_ SG_  "GenSigInactiveValue" INT 0 0;
+BA_DEF_ BO_  "GenMsgCycleTime" INT 0 0;
+BA_DEF_ BO_  "GenMsgSendType" ENUM  "Cyclic","not_used","not_used","not_used","not_used","Cyclic","not_used","IfActive","NoMsgSendType";
+BA_DEF_ BU_  "NmStationAddress" HEX 0 0;
+BA_DEF_  "DBName" STRING ;
+BA_DEF_  "BusType" STRING ;
+BA_DEF_DEF_  "GenSigSendType" "Cyclic";
+BA_DEF_DEF_  "GenSigInactiveValue" 0;
+BA_DEF_DEF_  "GenMsgCycleTime" 0;
+BA_DEF_DEF_  "GenMsgSendType" "NoMsgSendType";
+BA_DEF_DEF_  "NmStationAddress" 0;
+BA_DEF_DEF_  "DBName" "";
+BA_DEF_DEF_  "BusType" "CAN";
+BA_ "DBName" "Self_mining_truck_wirecontrol_fe";
+

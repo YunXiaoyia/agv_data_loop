@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agv-data-loop"
+version = "1.0.0"
+description = "Standalone zero-build-dependency data collection, synchronization, SQLite catalog, and closed-loop upload tool for Forklift AGVs"
+readme = "README.md"
+requires-python = ">=3.8"
+license = {text = "Proprietary"}
+dependencies = [
+    "numpy>=1.20.0",
+    "PyYAML>=5.4",
+]
+
+[project.optional-dependencies]
+jetson = [
+    "zarr>=2.12.0,<3.0.0",
+    "numcodecs>=0.10.0",
+    "opencv-python>=4.5.0",
+    "cryptography>=38.0.0",
+]
+
+[project.scripts]
+agv-data-loop = "agv_data_loop.app.cli:main"
+agv-loop-validate = "agv_data_loop.app.cli:validate_main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"agv_data_loop.app" = ["static/*"]

@@ -1,0 +1,17 @@
+[Unit]
+Description=AGV Standalone Data Closed-Loop Collector & Uploader
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/agv_data_loop
+# 切换新车/旧车配置: clamp_newcar 或 clamp_oldcar
+Environment=AGV_PROFILE=clamp_newcar
+Environment=RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+ExecStart=/opt/agv_data_loop/deploy/start_tool.sh --port 8088
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

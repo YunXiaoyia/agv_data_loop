@@ -1,0 +1,193 @@
+VERSION ""
+
+
+NS_ : 
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+	BO_TX_BU_
+	BA_DEF_REL_
+	BA_REL_
+	BA_DEF_DEF_REL_
+	BU_SG_REL_
+	BU_EV_REL_
+	BU_BO_REL_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_: GPS IMU0
+VAL_TABLE_ Flag 1 "Active" 0 "Not Active" ;
+
+
+BO_ 795 GPS_F_Alt: 5 GPS
+ SG_ GPS_Flag : 4|1@1+ (1,0) [0|0] "NULL"  IMU0
+ SG_ GPS_Alt : 0|4@1- (0.001,0) [0|0] "m"  IMU0
+
+BO_ 1051 GPS_Vel: 6 GPS
+ SG_ GPS_UpVelocity : 4|2@1- (0.01,0) [0|0] "m/s"  IMU0
+ SG_ GPS_NorthVelocity : 2|2@1- (0.01,0) [0|0] "m/s"  IMU0
+ SG_ GPS_EastVelocity : 0|2@1- (0.01,0) [0|0] "m/s"  IMU0
+
+BO_ 539 GPS_LatLon: 8 GPS
+ SG_ GPS_Lon : 4|4@1- (1E-007,0) [0|0] "Degrees"  IMU0
+ SG_ GPS_Lat : 0|4@1- (1E-007,0) [0|0] "Degrees"  IMU0
+
+BO_ 155 GPSweek_Mill: 6 GPS
+ SG_ GPSMillisecond : 16|32@1+ (1,0) [0|4294967295] "Ms"  IMU0
+ SG_ GPSWeek : 0|16@1+ (1,0) [0|65535] "Week"  IMU0
+
+BO_ 1803 Z: 8 GPS
+ SG_ ZAcce : 32|32@1- (1E-005,0) [-21474.83648|21474.83647] "m/s2" Vector__XXX
+ SG_ ZGyro : 0|32@1- (1E-005,0) [-21474.83648|21474.83647] "deg/s" Vector__XXX
+
+BO_ 1547 XYGyro: 8 GPS
+ SG_ YGyro : 32|4@1- (1E-005,0) [0|0] "deg/s" Vector__XXX
+ SG_ XGyro : 0|4@1- (1E-005,0) [0|0] "deg/s"  IMU0
+
+BO_ 1291 XYAcce: 8 GPS
+ SG_ YAcce : 32|32@1- (1E-005,0) [-21474.83648|21474.83647] "m/s2"  IMU0
+ SG_ XAcce : 0|32@1- (1E-005,0) [-21474.83648|21474.83647] "m/s2"  IMU0
+
+BO_ 1035 IMU_Vel: 8 GPS
+ SG_ UpVelocity : 32|16@1- (0.01,0) [-327.68|327.67] "m/s"  IMU0
+ SG_ NorthVelocity : 16|16@1- (0.01,0) [-327.68|327.67] "m/s"  IMU0
+ SG_ EastVelocity : 0|16@1- (0.01,0) [-327.68|327.67] "m/s"  IMU0
+
+BO_ 779 F_Alt: 5 GPS
+ SG_ Flag : 32|8@1+ (1,0) [0|255] "NULL"  IMU0
+ SG_ Alt : 0|32@1- (0.001,0) [0|0] "m"  IMU0
+
+BO_ 523 Lat_Lon: 8 GPS
+ SG_ Lon : 32|32@1- (1E-007,0) [-214.7483648|214.7483647] "Degrees"  IMU0
+ SG_ Lat : 0|32@1- (1E-007,0) [-214.7483648|214.7483647] "Degrees"  IMU0
+
+BO_ 267 IMU: 6 GPS
+ SG_ roll : 32|16@1- (0.01,0) [-327.68|327.67] "Degrees"  IMU0
+ SG_ pitch : 16|16@1- (0.01,0) [-327.68|327.67] "Degrees"  IMU0
+ SG_ yaw : 0|16@1+ (0.01,0) [0|655.35] "Degrees"  IMU0
+
+
+
+BA_DEF_ BU_  "IMU0" FLOAT 0 0;
+BA_DEF_ BU_  "GPS" FLOAT 0 0;
+BA_DEF_ BO_  "Z" FLOAT 0 0;
+BA_DEF_ BO_  "XYGyro" FLOAT 0 0;
+BA_DEF_ BO_  "XYAcce" FLOAT 0 0;
+BA_DEF_ BO_  "Lat_Lon" FLOAT 0 0;
+BA_DEF_ BO_  "IMU_Vel" FLOAT 0 0;
+BA_DEF_ BO_  "IMU" FLOAT 0 0;
+BA_DEF_ BO_  "GPSweek_Mill" FLOAT 0 0;
+BA_DEF_ BO_  "GPS_Vel" FLOAT 0 0;
+BA_DEF_ BO_  "GPS_LatLon" FLOAT 0 0;
+BA_DEF_ BO_  "GPS_F_Alt" FLOAT 0 0;
+BA_DEF_ BO_  "F_Alt" FLOAT 0 0;
+BA_DEF_ SG_  "GPS_Flag" INT 0 0;
+BA_DEF_ SG_  "GPS_Alt" FLOAT 0 0;
+BA_DEF_ SG_  "GPS_UpVelocity" FLOAT 0 0;
+BA_DEF_ SG_  "GPS_NorthVelocity" FLOAT 0 0;
+BA_DEF_ SG_  "GPS_EastVelocity" FLOAT 0 0;
+BA_DEF_ SG_  "GPS_Lon" FLOAT 0 0;
+BA_DEF_ SG_  "GPS_Lat" FLOAT 0 0;
+BA_DEF_ SG_  "GPSMillisecond" FLOAT 0 0;
+BA_DEF_ SG_  "GPSWeek" FLOAT 0 0;
+BA_DEF_ SG_  "ZAcce" FLOAT 0 0;
+BA_DEF_ SG_  "ZGyro" FLOAT 0 0;
+BA_DEF_ SG_  "YGyro" FLOAT 0 0;
+BA_DEF_ SG_  "XGyro" FLOAT 0 0;
+BA_DEF_ SG_  "YAcce" FLOAT 0 0;
+BA_DEF_ SG_  "XAcce" FLOAT 0 0;
+BA_DEF_ SG_  "UpVelocity" FLOAT 0 0;
+BA_DEF_ SG_  "NorthVelcotiy" FLOAT 0 0;
+BA_DEF_ SG_  "EastVelocity" FLOAT 0 0;
+BA_DEF_ SG_  "Flag" FLOAT 0 0;
+BA_DEF_ SG_  "Lon" FLOAT 0 0;
+BA_DEF_ SG_  "Lat" FLOAT 0 0;
+BA_DEF_ SG_  "roll" FLOAT 0 0;
+BA_DEF_ SG_  "pitch" FLOAT 0 0;
+BA_DEF_ SG_  "yaw" FLOAT 0 0;
+BA_DEF_ SG_  "Alt" FLOAT 0 0;
+BA_DEF_  "MultiplexExtEnabled" ENUM  "No","Yes";
+BA_DEF_  "BusType" STRING ;
+BA_DEF_ BU_  "NodeLayerModules" STRING ;
+BA_DEF_ BU_  "ECU" STRING ;
+BA_DEF_ BU_  "CANoeJitterMax" INT 0 0;
+BA_DEF_ BU_  "CANoeJitterMin" INT 0 0;
+BA_DEF_ BU_  "CANoeDrift" INT 0 0;
+BA_DEF_ BU_  "CANoeStartDelay" INT 0 0;
+BA_DEF_DEF_  "IMU0" 0;
+BA_DEF_DEF_  "GPS" 0;
+BA_DEF_DEF_  "Z" 0;
+BA_DEF_DEF_  "XYGyro" 0;
+BA_DEF_DEF_  "XYAcce" 0;
+BA_DEF_DEF_  "Lat_Lon" 0;
+BA_DEF_DEF_  "IMU_Vel" 0;
+BA_DEF_DEF_  "IMU" 0;
+BA_DEF_DEF_  "GPSweek_Mill" 0;
+BA_DEF_DEF_  "GPS_Vel" 0;
+BA_DEF_DEF_  "GPS_LatLon" 0;
+BA_DEF_DEF_  "GPS_F_Alt" 0;
+BA_DEF_DEF_  "F_Alt" 0;
+BA_DEF_DEF_  "GPS_Flag" 0;
+BA_DEF_DEF_  "GPS_Alt" 0;
+BA_DEF_DEF_  "GPS_UpVelocity" 0;
+BA_DEF_DEF_  "GPS_NorthVelocity" 0;
+BA_DEF_DEF_  "GPS_EastVelocity" 0;
+BA_DEF_DEF_  "GPS_Lon" 0;
+BA_DEF_DEF_  "GPS_Lat" 0;
+BA_DEF_DEF_  "GPSMillisecond" 0;
+BA_DEF_DEF_  "GPSWeek" 0;
+BA_DEF_DEF_  "ZAcce" 0;
+BA_DEF_DEF_  "ZGyro" 0;
+BA_DEF_DEF_  "YGyro" 0;
+BA_DEF_DEF_  "XGyro" 0;
+BA_DEF_DEF_  "YAcce" 0;
+BA_DEF_DEF_  "XAcce" 0;
+BA_DEF_DEF_  "UpVelocity" 0;
+BA_DEF_DEF_  "NorthVelcotiy" 0;
+BA_DEF_DEF_  "EastVelocity" 0;
+BA_DEF_DEF_  "Flag" 0;
+BA_DEF_DEF_  "Lon" 0;
+BA_DEF_DEF_  "Lat" 0;
+BA_DEF_DEF_  "roll" 0;
+BA_DEF_DEF_  "pitch" 0;
+BA_DEF_DEF_  "yaw" 0;
+BA_DEF_DEF_  "Alt" 0;
+BA_DEF_DEF_  "MultiplexExtEnabled" "No";
+BA_DEF_DEF_  "BusType" "";
+BA_DEF_DEF_  "NodeLayerModules" "";
+BA_DEF_DEF_  "ECU" "";
+BA_DEF_DEF_  "CANoeJitterMax" 0;
+BA_DEF_DEF_  "CANoeJitterMin" 0;
+BA_DEF_DEF_  "CANoeDrift" 0;
+BA_DEF_DEF_  "CANoeStartDelay" 0;
+BA_ "GPS_F_Alt" BO_ 795 10;
+BA_ "GPS_Vel" BO_ 1051 10;
+BA_ "GPS_LatLon" BO_ 539 10;
+BA_ "GPSweek_Mill" BO_ 155 10;
+BA_ "Z" BO_ 1803 10;
+BA_ "XYGyro" BO_ 1547 10;
+BA_ "XYAcce" BO_ 1291 10;
+BA_ "IMU_Vel" BO_ 1035 10;
+BA_ "F_Alt" BO_ 779 10;
+BA_ "Lat_Lon" BO_ 523 10;
+BA_ "IMU" BO_ 267 10;
+VAL_ 779 Flag 1 "Active" 0 "Not Active" ;
+
