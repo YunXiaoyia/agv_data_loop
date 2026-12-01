@@ -247,12 +247,18 @@ class EpisodeZarrWriter:
         flush_every_frames: int = 25,
         attrs: Optional[Dict[str, Any]] = None,
         enable_raw_streams: bool = True,
+        lidar_dtype: str = "float16",
     ) -> None:
         self.zarr_path = Path(zarr_path)
         self.enabled_states = list(enabled_states)
         self.lidar_names = list(lidar_names)
         self.flush_every_frames = max(1, int(flush_every_frames))
         self.enable_raw_streams = bool(enable_raw_streams)
+        norm_ld = str(lidar_dtype or "float16").strip().lower()
+        if norm_ld not in ("float16", "float32"):
+            raise ValueError(f"Unsupported lidar_dtype: {lidar_dtype!r}")
+        self.lidar_dtype_name: str = norm_ld
+        self._lidar_np_dtype = np.dtype(np.float16 if norm_ld == "float16" else np.float32)
         self.num_frames: int = 0
         self._unflushed_frames: int = 0
         self._closed: bool = False
@@ -274,11 +280,16 @@ class EpisodeZarrWriter:
 
         self._lidar_data_writers: Dict[str, _ChunkedZarrV2ArrayWriter] = {}
         self._lidar_len_writers: Dict[str, _ChunkedZarrV2ArrayWriter] = {}
+        lidar_zlib_level = 3 if self._lidar_np_dtype == np.float16 else 1
         for lname in self.lidar_names:
             ldir = self.zarr_path / "lidars" / lname
             _ensure_zgroup(ldir)
             self._lidar_data_writers[lname] = _ChunkedZarrV2ArrayWriter(
-                ldir / "lidar_data", dtype=np.float32, row_width=4, chunk_rows=65536
+                ldir / "lidar_data",
+                dtype=self._lidar_np_dtype,
+                row_width=4,
+                chunk_rows=65536,
+                zlib_level=lidar_zlib_level,
             )
             self._lidar_len_writers[lname] = _ChunkedZarrV2ArrayWriter(
                 ldir / "lidar_len", dtype=np.int32, row_width=None, chunk_rows=1024
@@ -492,7 +503,12 @@ class EpisodeZarrWriter:
             if pts is None or len(pts) == 0:
                 self._batch_lidar_lens[lname].append(0)
             else:
-                pts_arr = np.asarray(pts, dtype=np.float32).reshape(-1, 4)
+                pts_f32 = np.asarray(pts, dtype=np.float32).reshape(-1, 4)
+                if self._lidar_np_dtype == np.float16:
+                    # Guard against extreme sensor glitch outliers (>65504) turning into Inf in float16
+                    pts_arr = np.clip(pts_f32, -65500.0, 65500.0).astype(np.float16)
+                else:
+                    pts_arr = pts_f32
                 self._batch_lidar_pts[lname].append(pts_arr)
                 self._batch_lidar_lens[lname].append(int(pts_arr.shape[0]))
 

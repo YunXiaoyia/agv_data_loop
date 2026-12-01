@@ -112,6 +112,7 @@ alignment:
   max_episode_seconds: 300.0
   flush_every_frames: 50
   video_backend: "raw_bmp"
+  lidar_dtype: "float16"        # 日常训练默认 float16 省空间；界面点【建图采集】一键切为 float32
 
 storage:
   root_dir: "./data_store"

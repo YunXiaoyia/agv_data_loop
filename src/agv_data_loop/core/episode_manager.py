@@ -60,6 +60,7 @@ class ActiveEpisodeRecorder:
         dt_str = datetime.datetime.fromtimestamp(now).strftime("%Y%m%d_%H%M%S")
         self.episode_id = f"{cfg.vehicle_id}_{dt_str}_{ActiveEpisodeRecorder._seq_counter:03d}"
         self.cfg = cfg
+        self.lidar_dtype = str(cfg.alignment.lidar_dtype or "float16").strip().lower()
         self.operator_note = str(operator_note or "").strip()[:120]
         self.tags = normalize_tags(tags)
         self.created_at = now
@@ -109,8 +110,10 @@ class ActiveEpisodeRecorder:
                 "episode_id": self.episode_id,
                 "vehicle_id": cfg.vehicle_id,
                 "rate_hz": cfg.alignment.rate_hz,
+                "lidar_dtype": self.lidar_dtype,
             },
             enable_raw_streams=cfg.alignment.enable_raw_streams,
+            lidar_dtype=self.lidar_dtype,
         )
 
         self.video_writers: Dict[str, Any] = {}
@@ -247,6 +250,9 @@ class ActiveEpisodeRecorder:
         end_t = float(self.last_slot_time or time.time())
         duration = round(max(0.0, end_t - start_t), 4)
 
+        units_meta = dict(SCHEMA_UNITS)
+        units_meta["lidars"] = f"CSR variable-length [x_m, y_m, z_m, intensity] {self.lidar_dtype}"
+
         metadata = {
             "schema_version": "agv_data_loop_v1",
             "episode_id": self.episode_id,
@@ -257,12 +263,13 @@ class ActiveEpisodeRecorder:
             "duration_s": duration,
             "num_frames": total_frames,
             "rate_hz": self.cfg.alignment.rate_hz,
+            "lidar_dtype": self.lidar_dtype,
             "operator_note": self.operator_note,
             "tags": self.tags,
             "enabled_states": self.enabled_states,
             "enabled_cameras": [c.name for c in self.enabled_cameras],
             "enabled_lidars": [l.name for l in self.enabled_lidars],
-            "units": SCHEMA_UNITS,
+            "units": units_meta,
             "context": ctx_summary,
             "alignment_stats": alignment_stats,
             "raw_stream_counts": raw_counts,

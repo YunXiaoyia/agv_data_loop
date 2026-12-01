@@ -229,6 +229,16 @@ class _AgvRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(res)
                 return
 
+            if path == "/api/system/lidar_dtype":
+                if "mapping_mode" in body and "lidar_dtype" not in body:
+                    target_dt = "float32" if bool(body["mapping_mode"]) else "float16"
+                else:
+                    target_dt = str(body.get("lidar_dtype", "float16"))
+                res = eng.set_lidar_dtype(target_dt)
+                status_code = HTTPStatus.CONFLICT if res.get("recording") else HTTPStatus.OK
+                self._send_json(res, status=status_code)
+                return
+
             if path.startswith("/api/episodes/") and path.endswith("/upload"):
                 ep_id = _validate_safe_id(
                     urllib.parse.unquote(path[len("/api/episodes/") : -len("/upload")].strip("/"))

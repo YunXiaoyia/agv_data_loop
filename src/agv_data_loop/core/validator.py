@@ -129,7 +129,14 @@ def validate_episode(episode_dir: Path | str) -> ValidationReport:
                 errors.append(
                     f"lidars/{lname}/lidar_data shape {ldata.shape} != (sum(lidar_len)={total_pts}, 4)"
                 )
-            lidar_details[lname] = {"total_points": total_pts}
+            expected_ldtype = meta.get("lidar_dtype")
+            if expected_ldtype in ("float16", "float32") and ldata.dtype != np.dtype(expected_ldtype):
+                errors.append(
+                    f"lidars/{lname}/lidar_data dtype {ldata.dtype} != metadata {expected_ldtype}"
+                )
+            if total_pts > 0 and not np.all(np.isfinite(ldata)):
+                errors.append(f"lidars/{lname}/lidar_data contains NaN or Inf")
+            lidar_details[lname] = {"total_points": total_pts, "dtype": str(ldata.dtype)}
         except Exception as exc:
             errors.append(f"Failed reading lidar {lname}: {exc}")
     details["lidars"] = lidar_details
