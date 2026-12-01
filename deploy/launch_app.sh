@@ -17,17 +17,23 @@ if [ -z "${PROFILE}" ] && [ -f "${PROJECT_DIR}/configs/default_profile.txt" ]; t
 fi
 PROFILE="${PROFILE:-clamp_newcar}"
 
-# 1. 检查本地后台服务是否已启动；未启动则后台静默拉起（同时自动检查并启动 CAN 与相机/雷达驱动）
-if ! python3 - "${PORT}" <<'PY' >/dev/null 2>&1
+# 1. 检查本地后台服务是否已启动且配置/版本一致；未启动或配置变更则自动(重)拉起
+SERVER_STATE="$(python3 - "${PORT}" "${PROFILE}" <<'PY' 2>/dev/null || echo "down"
 import json, sys, urllib.request
-port = sys.argv[1]
+port, expected_profile = sys.argv[1], sys.argv[2]
 with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=0.8) as r:
     st = json.loads(r.read().decode("utf-8"))
-if "profile_name" not in st:
-    raise SystemExit(1)
+if "profile_name" not in st or "lidar_dtype" not in st:
+    print("stale")
+elif st.get("profile_name") != expected_profile:
+    print("profile_mismatch")
+else:
+    print("ok")
 PY
-then
-    bash "${SCRIPT_DIR}/start_tool.sh" --profile "${PROFILE}" --port "${PORT}" --auto-bringup --background >/tmp/agv_app_launcher.log 2>&1 || true
+)"
+
+if [ "${SERVER_STATE}" != "ok" ]; then
+    bash "${SCRIPT_DIR}/start_tool.sh" --profile "${PROFILE}" --port "${PORT}" --auto-bringup --background --restart >/tmp/agv_app_launcher.log 2>&1 || true
 else
     # 服务已在线时，异步触发一次传感器巡检自愈（若某传感器未启动则自动补拉）
     python3 - "${PORT}" <<'PY' >/dev/null 2>&1 &
