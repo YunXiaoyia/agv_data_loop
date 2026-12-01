@@ -1,0 +1,897 @@
+VERSION ""
+
+
+NS_ : 
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+	BO_TX_BU_
+	BA_DEF_REL_
+	BA_REL_
+	BA_DEF_DEF_REL_
+	BU_SG_REL_
+	BU_EV_REL_
+	BU_BO_REL_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_:
+VAL_TABLE_ TrnsReqGear 82 "R" 78 "N" 68 "D" 64 "No operation" ;
+VAL_TABLE_ ASCII 48 "0" 49 "1" 50 "2" 51 "3" 52 "4" 53 "5" 54 "6" 55 "7" 56 "8" 57 "9" 65 "A" 66 "B" 67 "C" 68 "D" 69 "E" 70 "F" 71 "G" 72 "H" 73 "I" 74 "J" 75 "K" 76 "L" 77 "M" 78 "N" 79 "O" 80 "P" 81 "Q" 82 "R" 83 "S" 84 "T" 85 "U" 86 "V" 87 "W" 88 "X" 89 "Y" 90 "Z" ;
+
+
+BO_ 3221225472 VECTOR__INDEPENDENT_SIG_MSG: 0 Vector__XXX
+ SG_ VCU_EBSWorkStatus : 0|8@1+ (1,0) [0|2] "" Vector__XXX
+ SG_ VCU_XinOneErrCode : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_BMSErrCode : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_ISGErrCode : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_ClutchErrCode : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_MotErrCode : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_SteerAngle : 0|16@1+ (0.1,-1575) [-800|800] "deg" Vector__XXX
+ SG_ VCU_SteeringWheelTakeOverFlag : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_ADSwTriggerAbnormalFlt : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_Trans2ADModeFlt : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_BrkPedalTakeOverFlag : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ IPC_Info_eStopCmd : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ IPC_TransCtrl_TransMode1 : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_FltModeIndicator : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_MDModeIndicator : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_ADModeIndicator : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_TrqConverterLockupEngaged : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_TransShiftInProcess : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_TransMode2_EP : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_ADeStopSig : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_HWeStopSig : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TTMFltSts_RA_RO : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TTMFltSts_RA_RI : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TTMFltSts_RA_LO : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TTMFltSts_RA_LI : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TTMFltSts_MA_RO : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TTMFltSts_MA_RI : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TTMFltSts_MA_LO : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TTMFltSts_FA_R : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TPMFltSts_RA_RI : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TPMFltSts_RA_LO : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TPMFltSts_RA_LI : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TPMFltSts_MA_RO : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TPMFltSts_MA_RI : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TPMFltSts_MA_LO : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TPMFltSts_MA_LI : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TPMFltSts_FA_R : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TotalAvgFuelEconomy : 0|16@1+ (0.05,0) [0|3212.75] "L/100km" Vector__XXX
+ SG_ VCU_ContainerProximitySw_Up : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_ContainerProximitySw_Dn : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_EmerSteeringCtrl : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_EmerParkingBrkCtrl : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_EmerParkBrkSV : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_DoubleFlashSw : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_TrackslipSts : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_RetarderCtrlActive : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_TransCtrlActive : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_SteerCtrlActive : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_LiftCtrlActive : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_BrkCtrlActive : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_ParkBrkCtrlActive : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_ElecCmd_AuxiCooler : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_ElecCmd_StopLight : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_ElecCmd_BackupLight : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2351960865 VCUtoIPC_EBSWorkingStatus: 2 Vector__XXX
+ SG_ VCU_EBSWorkingStatus : 8|8@1+ (1,0) [0|4] "" Vector__XXX
+
+BO_ 2553343265 VCUtoIPC_EngTotalWorkHours: 8 Vector__XXX
+ SG_ VCU_EngTotalWorkHours : 32|32@1+ (0.05,0) [0|0] "h" Vector__XXX
+
+BO_ 2552296239 ADCU_ACM: 8 Vector__XXX
+ SG_ ADCU_ACM_Defog : 18|2@1+ (1,0) [0|2] "" Vector__XXX
+ SG_ ADCU_ACM_WindSpeed : 40|4@1+ (1,0) [0|8] "" Vector__XXX
+ SG_ ADCU_ACM_WindDirection : 32|4@1+ (1,0) [1|3] "" Vector__XXX
+ SG_ ADCU_ACM_Mode : 26|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ ADCU_ACM_SetTmep : 8|5@1+ (1,0) [15|32] "℃" Vector__XXX
+ SG_ ADCU_ACM_Switch : 0|2@1+ (1,0) [0|1] "" Vector__XXX
+
+BO_ 2553324577 V2AD_ACM_2: 8 Vector__XXX
+ SG_ V2AD_ACM_Mode : 50|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ V2AD_ACM_WindDirection : 56|4@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ V2AD_ACM_Defog : 42|2@1+ (1,0) [0|2] "" Vector__XXX
+ SG_ V2AD_SetTmeperature : 32|5@1+ (1,0) [15|32] "" Vector__XXX
+ SG_ V2AD_CompressorRotates : 8|16@1+ (1,0) [0|5000] "rpm" Vector__XXX
+ SG_ V2AD_ACM_Switch : 0|2@1+ (1,0) [0|2] "" Vector__XXX
+
+BO_ 2553324833 V2AD_ACM: 8 Vector__XXX
+ SG_ V2AD_ACM_ErrCode : 24|3@1+ (1,0) [0|6] "" Vector__XXX
+ SG_ V2AD_ACM_ReturnAirTemp : 16|8@1+ (1,-40) [-40|214] "℃" Vector__XXX
+ SG_ V2AD_ACM_DefrostTemp : 8|8@1+ (1,-40) [-40|214] "℃" Vector__XXX
+ SG_ V2AD_ACM_WindSpeed : 0|4@1+ (1,0) [0|8] "档" Vector__XXX
+
+BO_ 2351964449 VCUtoIPC_EHPSInfo: 8 Vector__XXX
+ SG_ VCU_WheelAngle : 0|16@1+ (0.01,-30) [-30|30] "deg" Vector__XXX
+ SG_ VCU_EHPSTakeOverFlag : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_EHPSInfo_MsgCnt : 60|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ VCU_EHPSInfo_Checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+
+BO_ 2350915887 IPC_EHPSCtrl: 8 Vector__XXX
+ SG_ IPC_EHPSCtrl_WheelAngleCmd : 0|16@1+ (0.01,-50) [-50|50] "deg" Vector__XXX
+ SG_ IPC_EHPSCtrl_MsgCnt : 60|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ IPC_EHPSCtrl_Mode : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ IPC_EHPSCtrl_Enable : 48|8@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_EHPSCtrl_Checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+
+BO_ 2566913825 VCU_HwSig: 8 Vector__XXX
+ SG_ VCU_eStopSig : 49|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_ADEnableSw : 52|1@1+ (1,0) [0|1] "" Vector__XXX
+
+BO_ 2553342497 VCUtoIPC_Ver: 8 Vector__XXX
+ SG_ VCU_VehicleType : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_ComponentsVCU : 24|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ VCU_ComponentsVehicelDashboard : 20|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ VCU_ComponentsEPB : 16|4@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_ComponentsEPS : 12|4@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_ComponentsEBS : 8|4@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_ComponentsTrans : 4|4@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_ComponentsEng : 0|4@1+ (1,0) [0|15] "" Vector__XXX
+
+BO_ 2553341985 VCUtoIPC_VCUFault2: 8 Vector__XXX
+ SG_ VCU_ADSwTriggerAbnormal : 8|8@1+ (1,0) [0|1] "" Vector__XXX
+
+BO_ 2351964193 VCUtoIPC_EPSInfo: 8 Vector__XXX
+ SG_ VCU_SteerAngleRate : 32|8@1+ (10,0) [0|540] "deg/s" Vector__XXX
+ SG_ VCU_SteerTakeOverFlag : 40|8@1+ (1,0) [0|2] "" Vector__XXX
+ SG_ VCU_EPSMotTrq : 16|16@1+ (0.000152,-5) [-5|4.96132] "N.m" Vector__XXX
+ SG_ VCU_EPSInfo_MsgCnt : 60|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ VCU_EPSInfo_Checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ VCU_SteerAngle : 0|16@1+ (0.1,-1575) [-800|800] "deg" Vector__XXX
+
+BO_ 2351960609 VCUtoIPC_RetarderInfo: 8 Vector__XXX
+ SG_ VCU_RetarderInfo_MsgCnt : 60|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ VCU_RetarderInfo_Checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ VCU_ActualRetarderPctTrq : 0|8@1+ (1,-125) [-125|0] "%" Vector__XXX
+
+BO_ 2351956001 VCUtoIPC_EngInfo1: 8 Vector__XXX
+ SG_ VCU_EngCtrlActive : 40|8@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_EngInfo1_MsgCnt : 60|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ VCU_EngInfo1_Checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ VCU_EngSpd : 16|16@1+ (0.125,0) [0|4000] "rpm" Vector__XXX
+ SG_ VCU_ActualEngPctTrq : 8|8@1+ (1,-125) [-125|125] "%" Vector__XXX
+ SG_ VCU_ActualAccPedalPos : 32|8@1+ (0.4,0) [0|100] "%" Vector__XXX
+ SG_ VCU_AccPedalPos : 0|8@1+ (0.4,0) [0|100] "%" Vector__XXX
+
+BO_ 2553343521 VCUtoIPC_EngInfo2: 7 Vector__XXX
+ SG_ VCU_UreaLevel : 48|8@1+ (0.004,0) [0|100] "%" Vector__XXX
+ SG_ VCU_EngOilTemp : 16|16@1+ (0.03125,-273) [-40|140] "℃" Vector__XXX
+ SG_ VCU_EngOilPressure : 40|8@1+ (4,0) [0|1000] "kPa" Vector__XXX
+ SG_ VCU_EngOilLevel : 32|8@1+ (0.4,0) [0|100] "%" Vector__XXX
+ SG_ VCU_EngCoolantTemp : 0|8@1+ (1,-40) [-40|140] "℃" Vector__XXX
+
+BO_ 2553347617 VCUtoIPC_EngInfo3: 8 Vector__XXX
+ SG_ VCU_EngSinglCycleFuelConsumption : 32|16@1+ (0.5,0) [0|0] "L" Vector__XXX
+ SG_ VCU_EngFuelRate : 48|16@1+ (0.05,0) [0|3212.75] "L/h" Vector__XXX
+
+BO_ 2553341473 VCUtoIPC_VCUFault1: 6 Vector__XXX
+ SG_ VCU_SteerTakeOverFlag : 44|8@1+ (1,0) [0|2] "" Vector__XXX
+ SG_ VCU_AutoDriveSwFlt : 39|1@1+ (1,0) [0|2] "" Vector__XXX
+ SG_ VCU_EPBSwTakeOverFlag : 37|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_AccPedalTakeOverFlag : 36|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TirePressureLowFlt : 34|1@1+ (1,0) [0|2] "" Vector__XXX
+ SG_ VCU_AirPressureLowFlt : 33|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TransSwitchFlt : 32|1@1+ (1,0) [0|2] "" Vector__XXX
+ SG_ VCU_EngStallFltTimes : 28|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ VCU_ADCUMsgLost : 18|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_ADCULifeSigAbnormal : 16|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_TCUMsgOff : 12|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_IPCMsgOff : 40|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_FrameInclinoMsgOff : 7|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_EPSOilFlowLo : 5|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_EPSMsgOff : 14|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_EPBMsgOff : 15|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_EngStrtFailure : 6|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_EngStrterVoltLo : 4|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_EngStallFlt : 24|4@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_ECUMsgOff : 11|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_EBSMsgOff : 13|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_ContainerInclinoMsgOff : 8|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_CAN2Flt : 42|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_CAN1Flt : 41|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_VCUPwrSupplyWarn_VoltLo : 2|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_VCUPwrSupplyWarn_VoltHi : 3|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_VCUPwrSupplyFlt_VoltLo : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_VCUPwrSupplyFlt_VoltHi : 1|1@1+ (1,0) [0|1] "" Vector__XXX
+
+BO_ 2553331745 VCUtoIPC_FltLevel1: 1 Vector__XXX
+ SG_ VCU_VCUFltLevel : 0|8@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2552287279 IPC_Info: 8 Vector__XXX
+ SG_ IPC_Info_UnloadOrFullload : 16|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 2350919727 IPC_TransCtrl: 8 Vector__XXX
+ SG_ IPC_TransCtrl_TransRequestedGear : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ IPC_TransCtrl_TransMaxFowardGear : 8|8@1+ (1,-125) [1|9] "" Vector__XXX
+ SG_ IPC_TransCtrl_MsgCnt : 60|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ IPC_TransCtrl_Enable : 48|8@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_TransCtrl_Checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+
+BO_ 2350915631 IPC_SteerCtrl: 8 Vector__XXX
+ SG_ IPC_SteerCtrl_SteerAngleRateCmd : 32|8@1+ (10,0) [50|540] "deg/s" Vector__XXX
+ SG_ IPC_SteerCtrl_CtrlMode M : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ IPC_SteerCtrl_WheelAngleCmd m1 : 0|16@1+ (0.01,-50) [-30|30] "deg" Vector__XXX
+ SG_ IPC_SteerCtrl_CurvatureCmd m255 : 0|16@1+ (0.25,-8032) [-8032|8031.75] "1/km" Vector__XXX
+ SG_ IPC_SteerCtrl_MsgCnt : 60|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ IPC_SteerCtrl_Enable : 48|8@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_SteerCtrl_Checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+
+BO_ 2350912047 IPC_RetarderCtrl: 8 Vector__XXX
+ SG_ IPC_RetarderCtrl_TrqPctDemand : 0|8@1+ (1,-125) [-125|0] "%" Vector__XXX
+ SG_ IPC_RetarderCtrl_MsgCnt : 60|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ IPC_RetarderCtrl_Enable : 48|8@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_RetarderCtrl_Checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+
+BO_ 2350907439 IPC_EngCtrl: 8 Vector__XXX
+ SG_ IPC_EngCtrl_StrtStopCmd : 8|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ IPC_EngCtrl_MsgCnt : 60|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ IPC_EngCtrl_Enable : 48|8@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_EngCtrl_Checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ IPC_EngCtrl_AccPedalPos : 0|8@1+ (0.4,0) [0|100] "%" Vector__XXX
+
+BO_ 2553344545 VCUtoIPC_VIN2: 8 Vector__XXX
+ SG_ VCU_VIN_Byte09 : 8|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VIN_Byte08 : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VIN_Byte15 : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VIN_Byte14 : 48|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VIN_Byte13 : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VIN_Byte12 : 24|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VIN_Byte11 : 32|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VIN_Byte10 : 16|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 2553344289 VCUtoIPC_VIN1: 8 Vector__XXX
+ SG_ VCU_VIN_Byte7 : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VIN_Byte6 : 48|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VIN_Byte5 : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VIN_Byte4 : 32|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VIN_Byte3 : 24|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VIN_Byte2 : 16|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VIN_Byte1 : 8|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VIN_Byte0 : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 2553344033 VCUtoIPC_VID: 8 Vector__XXX
+ SG_ VCU_VID_Byte7 : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VID_Byte6 : 48|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VID_Byte5 : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VID_Byte4 : 32|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VID_Byte3 : 24|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VID_Byte2 : 16|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VID_Byte1 : 8|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_VID_Byte0 : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 2566834977 VCUtoIPC_ErrCode2: 8 Vector__XXX
+ SG_ VCU_EPSErrCode : 0|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ VCU_EPBErrCode : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_ElecErrCode : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_EBSErrCode : 16|16@1+ (1,0) [0|65535] "" Vector__XXX
+
+BO_ 2566834721 VCUtoIPC_ErrCode1: 8 Vector__XXX
+ SG_ VCU_EngErrCode : 8|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ VCU_TransErrCode : 48|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ VCU_VehiFltLevel : 0|8@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2553339937 VCUtoIPC_FltLevel2: 8 Vector__XXX
+ SG_ VCU_TireFltLevel : 59|3@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_ElecFltLevel : 56|3@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_EngFltLevel : 0|8@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_TransFltLevel : 8|8@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_EPSFltLevel : 24|8@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_EPBFltLevel : 32|8@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_EBSFltLevel : 16|8@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2553323809 VCUtoIPC_ElecInfo2: 5 Vector__XXX
+ SG_ VCU_WiperKettleStatus : 30|2@1+ (1,0) [0|4] "" Vector__XXX
+ SG_ VCU_WiperHighGear : 38|2@1+ (1,0) [0|4] "" Vector__XXX
+ SG_ VCU_WiperLowGear : 36|2@1+ (1,0) [0|4] "" Vector__XXX
+ SG_ VCU_ShuiHanBaoPwrSupply : 28|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_AuxiCooler2Ctrl : 16|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_AuxiCooler1Ctrl : 18|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_EngExhaustBrkCtrl : 32|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_IPCCoolingFanPwrSupply : 34|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_InclinometerPwrSupply : 26|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_AxleDiffSV : 20|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_AirDryerPwrSupply : 24|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_RearWorkLight : 10|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_RearRightTurnSig : 2|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_RearPositionLight : 4|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_RearLiftTurnSig : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_StopLight : 6|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_BackUpLight : 8|2@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2553324065 VCUtoIPC_ElecInfo3: 8 Vector__XXX
+ SG_ VCU_FuelLevel : 16|8@1+ (0.4,0) [0|100] "%" Vector__XXX
+ SG_ VCU_AirPressure2 : 8|8@1+ (4,0) [0|1000] "kPa" Vector__XXX
+ SG_ VCU_AirPressure1 : 0|8@1+ (4,0) [0|1000] "kPa" Vector__XXX
+
+BO_ 2553323553 VCUtoIPC_ElecInfo1: 5 Vector__XXX
+ SG_ VCU_WiperMotPwrSupply : 24|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_SideLight : 16|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_PositionLight : 18|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_LiftUpSV : 32|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_LiftDnSV : 34|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_EBSPwrSupply : 26|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_AirPressSensorPwrSupply : 28|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_RotatingWarningLight : 8|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_FrontWorkLight : 14|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_FrontFogLight : 12|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_AirHorn : 10|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_RightTurnSig : 2|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_LowBeamHeadLight : 4|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_LeftTurnSig : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_HighBeamHeadLight : 6|2@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2553324321 VCUtoIPC_ElecInfo4: 1 Vector__XXX
+ SG_ VCU_SteerOilFilterBlockSts : 4|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_AirFilterBlockSts : 2|2@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2351972385 VCUtoIPC_LiftInfo: 8 Vector__XXX
+ SG_ VCU_LiftInfo_MsgCnt : 60|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ VCU_LiftInfo_Checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ VCU_LiftSts : 48|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_ContainerPitchAngle : 32|16@1+ (0.0078125,-200) [-90|90] "deg" Vector__XXX
+ SG_ VCU_FrameRollAngle : 16|16@1+ (0.0078125,-200) [-90|90] "deg" Vector__XXX
+ SG_ VCU_FramePitchAngle : 0|16@1+ (0.0078125,-200) [-90|90] "deg" Vector__XXX
+
+BO_ 2351961121 VCUtoIPC_EPBInfo: 8 Vector__XXX
+ SG_ VCU_EPBReleasedPress : 32|8@1+ (4.9,-125) [0|1000] "kPa" Vector__XXX
+ SG_ VCU_EPBDriverOverrideActive : 24|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_ParkingReleaseLowPressLmt : 8|8@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_ParkingBrkSig : 0|8@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_EPBWorkMode : 16|8@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_EPBInfo_MsgCnt : 60|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ VCU_EPBInfo_Checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+
+BO_ 2351960097 VCUtoIPC_EBSInfo: 8 Vector__XXX
+ SG_ VCU_BrakUsePress_RA_R : 40|8@1+ (5,0) [0|1250] "kPa" Vector__XXX
+ SG_ VCU_BrakUsePress_RA_L : 32|8@1+ (5,0) [0|1250] "kPa" Vector__XXX
+ SG_ VCU_BrakUsePress_FA_R : 24|8@1+ (5,0) [0|1250] "kPa" Vector__XXX
+ SG_ VCU_BrakUsePress_FA_L : 16|8@1+ (5,0) [0|1250] "kPa" Vector__XXX
+ SG_ VCU_XBRCtrlMode : 2|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_BrkPedalPos : 8|8@1+ (0.4,0) [0|100] "%" Vector__XXX
+ SG_ VCU_ABSActive : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2351960353 VCUtoIPC_WSInfo: 8 Vector__XXX
+ SG_ VCU_RearAxleRelativeSpd_R : 56|8@1+ (0.0625,-7.8125) [-7.8125|7.8125] "km/h" Vector__XXX
+ SG_ VCU_RearAxleRelativeSpd_L : 48|8@1+ (0.0625,-7.8125) [-7.8125|7.8125] "km/h" Vector__XXX
+ SG_ VCU_FrontAxleSpd : 0|16@1+ (0.00390625,0) [0|60] "km/h" Vector__XXX
+ SG_ VCU_FrontAxleRelativeSpd_R : 24|8@1+ (0.0625,-7.8125) [-7.8125|7.8125] "km/h" Vector__XXX
+ SG_ VCU_FrontAxleRelativeSpd_L : 16|8@1+ (0.0625,-7.8125) [-7.8125|7.8125] "km/h" Vector__XXX
+
+BO_ 2351968289 VCUtoIPC_TransInfo: 8 Vector__XXX
+ SG_ VCU_WheelBasedVehiSpd : 16|16@1+ (0.00390625,0) [0|45] "km/h" Vector__XXX
+ SG_ VCU_TransMode1_AM : 32|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_TransInfo_MsgCnt : 60|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ VCU_TransInfo_Checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ VCU_TransMaxForwardGear : 8|8@1+ (1,-125) [0|9] "" Vector__XXX
+ SG_ VCU_TransCurrentGear : 0|8@1+ (1,-125) [-125|130] "" Vector__XXX
+
+BO_ 2553345825 VCUtoIPC_VehiDist: 8 Vector__XXX
+ SG_ VCU_TripDistance : 32|32@1+ (0.005,0) [0|21055406] "km" Vector__XXX
+ SG_ VCU_TotalVehiDistance : 0|32@1+ (0.005,0) [0|21055406] "km" Vector__XXX
+
+BO_ 2553347361 VCUtoIPC_VehiInfo2: 6 Vector__XXX
+ SG_ VCU_VehicleStatus : 16|8@1+ (1,0) [0|5] "" Vector__XXX
+ SG_ VCU_KeySts : 2|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_24VBatVolt : 32|16@1+ (0.01,0) [0|50] "V" Vector__XXX
+
+BO_ 2553327649 VCUtoIPC_VehiInfo1: 8 Vector__XXX
+ SG_ VCU_eStopActive : 56|8@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ VCU_EmerSteerActive : 32|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_EmerParkBrkActive : 36|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_EmerBrkActive : 34|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ VCU_VehiCtrlMode : 0|8@1+ (1,0) [0|7] "" Vector__XXX
+
+BO_ 2552274991 IPC_ElecCtrl: 6 Vector__XXX
+ SG_ IPC_KettleSwitch : 30|1@1+ (1,0) [0|2] "" Vector__XXX
+ SG_ IPC_WiperCtrl : 28|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_ElecCmd_EngExhaustBrk : 40|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_ElecCmd_FrontFogLight : 12|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_ElecCmd_SideLight : 16|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_ElecCmd_RotatingWarningLight : 8|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_ElecCmd_RightTurnSig : 2|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_ElecCmd_RearWorkLight : 26|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_ElecCmd_PositionLight : 18|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_ElecCmd_LowBeamLight : 4|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_ElecCmd_LeftTurnSig : 0|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_ElecCmd_IPCCoolingFan : 42|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_ElecCmd_HighBeamLight : 6|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_ElecCmd_FrontWorkLight : 14|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_ElecCmd_DoubleFlash : 20|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_ElecCmd_AxleDiffSV : 36|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_ElecCmd_AirHorn : 10|2@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2350923823 IPC_LiftCtrl: 8 Vector__XXX
+ SG_ IPC_LiftCtrl_LiftingSpeesMode : 8|8@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_LiftCtrl_MsgCnt : 60|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ IPC_LiftCtrl_LiftingCmd : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ IPC_LiftCtrl_Checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ IPC_LiftCtrl_Enable : 48|8@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2350911791 IPC_ParkBrkCtrl: 8 Vector__XXX
+ SG_ IPC_ParkBrkCtrl_ParkingBrkCmd : 0|8@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ IPC_ParkBrkCtrl_MsgCnt : 60|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ IPC_ParkBrkCtrl_Checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ IPC_ParkBrkCtrl_Enable : 48|8@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2350911535 IPC_BrkCtrl: 8 Vector__XXX
+ SG_ IPC_BrkCtrl_MsgCnt : 60|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ IPC_BrkCtrl_DecDemand : 0|16@1+ (0.00048828125,-15.687) [-15.687|0] "m/s2" Vector__XXX
+ SG_ IPC_BrkCtrl_Checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ IPC_BrkCtrl_Enable : 48|8@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 2552299311 IPC_Handshake: 8 Vector__XXX
+ SG_ IPC_Handshake_Byte7 : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ IPC_Handshake_Byte6 : 48|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ IPC_Handshake_Byte5 : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ IPC_Handshake_Byte4 : 32|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ IPC_Handshake_Byte3 : 24|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ IPC_Handshake_Byte2 : 16|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ IPC_Handshake_Byte1 : 8|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ IPC_Handshake_Byte0 : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 2553347873 VCUtoIPC_Handshake: 8 Vector__XXX
+ SG_ VCU_Handshake_Byte7 : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_Handshake_Byte6 : 48|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_Handshake_Byte5 : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_Handshake_Byte4 : 32|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_Handshake_Byte3 : 24|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_Handshake_Byte2 : 16|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_Handshake_Byte1 : 8|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_Handshake_Byte0 : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 2553346081 VCUtoIPC_TireTemp3: 8 Vector__XXX
+ SG_ VCU_TireTemp_RA_RO : 48|16@1+ (0.03125,-40) [-40|125] "℃" Vector__XXX
+ SG_ VCU_TireTemp_RA_RI : 32|16@1+ (0.03125,-40) [-40|125] "℃" Vector__XXX
+ SG_ VCU_TireTemp_RA_LO : 0|16@1+ (0.03125,-40) [-40|125] "℃" Vector__XXX
+ SG_ VCU_TireTemp_RA_LI : 16|16@1+ (0.03125,-40) [-40|125] "℃" Vector__XXX
+
+BO_ 2553346337 VCUtoIPC_TireTemp2: 8 Vector__XXX
+ SG_ VCU_TireTemp_MA_RO : 48|16@1+ (0.03125,-40) [-40|125] "℃" Vector__XXX
+ SG_ VCU_TireTemp_MA_RI : 32|16@1+ (0.03125,-40) [-40|125] "℃" Vector__XXX
+ SG_ VCU_TireTemp_MA_LO : 0|16@1+ (0.03125,-40) [-40|125] "℃" Vector__XXX
+ SG_ VCU_TireTemp_MA_LI : 16|16@1+ (0.03125,-40) [-40|125] "℃" Vector__XXX
+
+BO_ 2553346593 VCUtoIPC_TireTemp1: 8 Vector__XXX
+ SG_ VCU_TTMFltSts1_2 : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_TTMFltSts1_1 : 48|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_TireTemp_FA_R : 16|16@1+ (0.03125,-40) [-40|125] "℃" Vector__XXX
+ SG_ VCU_TireTemp_FA_L : 0|16@1+ (0.03125,-40) [-40|125] "℃" Vector__XXX
+
+BO_ 2553346849 VCUtoIPC_TirePress2: 8 Vector__XXX
+ SG_ VCU_TPMFltSts2 : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_TirePressure_RA_RO : 24|8@1+ (8,0) [0|1400] "kPa" Vector__XXX
+ SG_ VCU_TirePressure_RA_RI : 16|8@1+ (8,0) [0|1400] "kPa" Vector__XXX
+ SG_ VCU_TirePressure_RA_LO : 0|8@1+ (8,0) [0|1400] "kPa" Vector__XXX
+ SG_ VCU_TirePressure_RA_LI : 8|8@1+ (8,0) [0|1400] "kPa" Vector__XXX
+
+BO_ 2553347105 VCUtoIPC_TirePress1: 8 Vector__XXX
+ SG_ VCU_TPMSFltSts1 : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ VCU_TirePressure_MA_RO : 40|8@1+ (8,0) [0|1400] "kPa" Vector__XXX
+ SG_ VCU_TirePressure_MA_RI : 32|8@1+ (8,0) [0|1400] "kPa" Vector__XXX
+ SG_ VCU_TirePressure_MA_LO : 24|8@1+ (8,0) [0|1400] "kPa" Vector__XXX
+ SG_ VCU_TirePressure_MA_LI : 16|8@1+ (8,0) [0|1400] "kPa" Vector__XXX
+ SG_ VCU_TirePressure_FA_R : 8|8@1+ (8,0) [0|1400] "kPa" Vector__XXX
+ SG_ VCU_TirePressure_FA_L : 0|8@1+ (8,0) [0|1400] "kPa" Vector__XXX
+
+
+
+CM_ BO_ 3221225472 "This is a message for not used signals, created by Vector CANdb++ DBC OLE DB Provider.";
+CM_ SG_ 3221225472 VCU_EBSWorkStatus "EBS工作状态";
+CM_ SG_ 3221225472 IPC_TransCtrl_TransMode1 "0x00=Transmission control disable;
+0x01=Transmission control enable;
+other=Not available;";
+CM_ SG_ 3221225472 VCU_FltModeIndicator "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 3221225472 VCU_MDModeIndicator "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 3221225472 VCU_ADModeIndicator "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 3221225472 VCU_EmerSteeringCtrl "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 3221225472 VCU_EmerParkingBrkCtrl "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 3221225472 VCU_EmerParkBrkSV "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 3221225472 VCU_RetarderCtrlActive "0x00=Inactive;
+0x01=Active;
+other=Not available;";
+CM_ SG_ 3221225472 VCU_TransCtrlActive "0x00=Inactive;
+0x01=Active;
+other=Not available;";
+CM_ SG_ 3221225472 VCU_SteerCtrlActive "0x00=Inactive;
+0x01=Active;
+other=Not available;";
+CM_ SG_ 3221225472 VCU_LiftCtrlActive "0x00=Inactive;
+0x01=Active;
+other=Not available;";
+CM_ SG_ 3221225472 VCU_BrkCtrlActive "0x00=Inactive;
+0x01=Active;
+other=Not available;";
+CM_ SG_ 3221225472 VCU_ParkBrkCtrlActive "0x00=Inactive;
+0x01=Active;
+other=Not available;";
+CM_ SG_ 3221225472 IPC_ElecCmd_AuxiCooler "0x00=Off；
+0x01=On;
+other=Not available;";
+CM_ SG_ 3221225472 IPC_ElecCmd_StopLight "0x00=Off；
+0x01=On;
+other=Not available;";
+CM_ SG_ 3221225472 IPC_ElecCmd_BackupLight "0x00=Off；
+0x01=On;
+other=Not available;";
+CM_ BO_ 2351960865 "EBS工作状态（未激活工作/激活制动工作中/未知）";
+CM_ SG_ 2351960865 VCU_EBSWorkingStatus "EBS工作状态（未激活工作/激活制动工作中/未知）";
+CM_ BO_ 2553343265 "发动机累计工作小时数";
+CM_ SG_ 2553343265 VCU_EngTotalWorkHours "发动机累计工作小时数";
+CM_ SG_ 2552296239 ADCU_ACM_Defog "除雾
+00：关闭/01：开启/其他无效";
+CM_ SG_ 2552296239 ADCU_ACM_WindSpeed "设定风速 
+00：关闭
+01：1档
+02:   2档
+03:   3档
+04：4档
+05：5档
+06：6档
+07：7档
+其他无效";
+CM_ SG_ 2552296239 ADCU_ACM_WindDirection "吹风模式
+ 01：吹脚/02: 吹脚、吹面/03: 吹面/其他无效";
+CM_ SG_ 2552296239 ADCU_ACM_Mode "工作模式
+ 00：通风/01：制冷/02：制热/其他无效";
+CM_ SG_ 2552296239 ADCU_ACM_SetTmep "设定温度 
+15℃-32℃/其他无效";
+CM_ SG_ 2552296239 ADCU_ACM_Switch "开关机
+00：关闭/01：开启/其他无效";
+CM_ SG_ 2553324577 V2AD_ACM_Mode "吹风模式
+00：通风/01：制冷/02：制热";
+CM_ SG_ 2553324577 V2AD_ACM_WindDirection "01：吹脚
+02：吹面、吹脚
+03：吹面";
+CM_ SG_ 2553324577 V2AD_ACM_Defog "除雾开关
+00：关闭/01：开启";
+CM_ SG_ 2553324577 V2AD_SetTmeperature "设定温度
+℃ 15℃-32℃";
+CM_ SG_ 2553324577 V2AD_CompressorRotates "压缩机转速 rpm
+ 0-5000rpm";
+CM_ SG_ 2553324577 V2AD_ACM_Switch "00：关闭/01：开启/其他无效";
+CM_ SG_ 2553324833 V2AD_ACM_ErrCode "00：正常
+01：电压高故障
+02：电压低故障
+03：压力故障
+04：除霜传感器故障
+05：室温传感器故障";
+CM_ SG_ 2553324833 V2AD_ACM_ReturnAirTemp "回风温度
+ -40℃-214℃";
+CM_ SG_ 2553324833 V2AD_ACM_DefrostTemp "-40℃-214℃";
+CM_ SG_ 2553324833 V2AD_ACM_WindSpeed "00：关闭
+01：1档
+02:   2档
+03:   3档
+04：4档
+05：5档
+06：6档
+07：7档";
+CM_ SG_ 2351964449 VCU_WheelAngle "0x00=Brake control disable;
+0x01=Brake control enable;
+other=Not available;";
+CM_ SG_ 2350915887 IPC_EHPSCtrl_WheelAngleCmd "0x00=Brake control disable;
+0x01=Brake control enable;
+other=Not available;";
+CM_ SG_ 2350915887 IPC_EHPSCtrl_Mode "0x00=Brake control disable;
+0x01=Brake control enable;
+other=Not available;";
+CM_ SG_ 2350915887 IPC_EHPSCtrl_Enable "0x00=Brake control disable;
+0x01=Brake control enable;
+other=Not available;";
+CM_ BO_ 2553342497 "零部件厂家";
+CM_ SG_ 2553342497 VCU_VehicleType "车型代号
+0:TLI65;1:TLI90;2:TLI90M";
+CM_ SG_ 2553342497 VCU_ComponentsVCU "零部件厂家——VCU";
+CM_ SG_ 2553342497 VCU_ComponentsVehicelDashboard "零部件厂家——仪表";
+CM_ SG_ 2351956001 VCU_EngCtrlActive "0x00=Inactive;
+0x01=Active;
+other=Not available;";
+CM_ SG_ 2553347617 VCU_EngSinglCycleFuelConsumption "单次循环油耗
+上一次钥匙上电到目前的油耗量";
+CM_ SG_ 2553341473 VCU_TirePressureLowFlt "0b/1b 胎压低故障";
+CM_ SG_ 2553341473 VCU_EngStallFltTimes "连续起动发动机失败次数";
+CM_ SG_ 2553331745 VCU_VCUFltLevel "0x00=No fault(normal);
+0x01=Fault level 1(light fault);
+0x02=Fault level 2(more severe fault);
+0x03=Fault Level 3(most severe fault);";
+CM_ SG_ 2350919727 IPC_TransCtrl_Enable "0x00=Transmission control disable;
+0x01=Transmission control enable;
+other=Not available;";
+CM_ SG_ 2350915631 IPC_SteerCtrl_Enable "0x00=Steering control disable;
+0x01=Steering control active;
+other=Not available;";
+CM_ SG_ 2350912047 IPC_RetarderCtrl_Enable "0x00=Retarder control disable;
+0x01=Retarder control enable;
+other=Not available;";
+CM_ SG_ 2350907439 IPC_EngCtrl_Enable "0x00=Engine control disable;
+0x01=Engine control enable
+other=Not available;";
+CM_ SG_ 2566834721 VCU_VehiFltLevel "0x00=No fault(normal);
+0x01=Fault level 1(light fault);
+0x02=Fault level 2(more severe fault);
+0x03=Fault Level 3(most severe fault);";
+CM_ SG_ 2553323809 VCU_WiperKettleStatus "雨刮水壶工作状态 
+11：正常开 01：短路 00：正常关";
+CM_ SG_ 2553323809 VCU_WiperHighGear "雨刮高挡工作状态
+11：正常开 01：短路 00：正常关";
+CM_ SG_ 2553323809 VCU_WiperLowGear "雨刮抵挡工作状态";
+CM_ SG_ 2553323809 VCU_ShuiHanBaoPwrSupply "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323809 VCU_AuxiCooler2Ctrl "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323809 VCU_AuxiCooler1Ctrl "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323809 VCU_EngExhaustBrkCtrl "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323809 VCU_IPCCoolingFanPwrSupply "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323809 VCU_InclinometerPwrSupply "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323809 VCU_AxleDiffSV "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323809 VCU_AirDryerPwrSupply "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323809 VCU_RearWorkLight "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323809 VCU_RearRightTurnSig "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323809 VCU_RearPositionLight "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323809 VCU_RearLiftTurnSig "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323809 VCU_StopLight "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323809 VCU_BackUpLight "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323553 VCU_WiperMotPwrSupply "0x00=Off；
+0x01=On;
+other=Not available;";
+CM_ SG_ 2553323553 VCU_SideLight "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323553 VCU_PositionLight "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323553 VCU_LiftUpSV "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323553 VCU_LiftDnSV "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323553 VCU_AirPressSensorPwrSupply "0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323553 VCU_RotatingWarningLight "0x00=Off；
+0x01=On;
+other=Not available;";
+CM_ SG_ 2553323553 VCU_FrontWorkLight "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323553 VCU_FrontFogLight "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323553 VCU_AirHorn "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323553 VCU_RightTurnSig "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323553 VCU_LowBeamHeadLight "0x00=Off;
+0x01=Short circuit;
+0x02=Open circuit;
+0x03=On;";
+CM_ SG_ 2553323553 VCU_LeftTurnSig "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553323553 VCU_HighBeamHeadLight "0x00=Off;
+0x01=Short circuit;
+0x02=Open circuit;
+0x03=On;";
+CM_ SG_ 2553324321 VCU_SteerOilFilterBlockSts "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2553324321 VCU_AirFilterBlockSts "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2351972385 VCU_LiftSts "0x00=Buttom dead point;
+0x01=Top dead point;
+0x10=Blocking status;
+0x11=Middle status;
+0xFF=Exceed safety angle；
+other=Not available";
+CM_ SG_ 2351961121 VCU_ParkingReleaseLowPressLmt "0x00=Not available;
+0x01=Parking release limit active due to air pressure low;
+0x02=Inactive;
+0x03=Error;";
+CM_ SG_ 2351961121 VCU_ParkingBrkSig "0x00=Not available;
+0x01=Parking brake set;
+0x02=Parking brake not set;
+0x03=Error;";
+CM_ SG_ 2351960097 VCU_BrakUsePress_RA_R "右后轮刹车使用气压";
+CM_ SG_ 2351960097 VCU_BrakUsePress_RA_L "左后轮刹车使用气压";
+CM_ SG_ 2351960097 VCU_BrakUsePress_FA_L "左前轮刹车使用气压";
+CM_ SG_ 2351960097 VCU_XBRCtrlMode "0x00=No brake demand being executed (default mode);
+0x01=Driver's brake demand being executed, no external brake demand;
+0x03=Maximum mode of XBR acceleration control being executed;
+other=Reserved;";
+CM_ SG_ 2351960097 VCU_ABSActive "0x00=ABS passive but installed;
+0x01=ABS active;
+0x02=Reserved;
+0x03=Not available;";
+CM_ SG_ 2553347361 VCU_VehicleStatus "0x00/0x01/0x02/0xFE/0xFF 
+车辆状态 熄火/启动/其他状态/异常/无效";
+CM_ SG_ 2553347361 VCU_KeySts "0x00=OFF;
+0x01=ACC;
+0x02=ON;
+0x03=START;";
+CM_ SG_ 2553327649 VCU_EmerSteerActive "0x00=Inactive;
+0x01=Active;
+other=Not available;";
+CM_ SG_ 2553327649 VCU_EmerParkBrkActive "0x00=Inactive;
+0x01=Active;
+other=Not available;";
+CM_ SG_ 2552274991 IPC_KettleSwitch "水壶喷水
+ 00关/01开；";
+CM_ SG_ 2552274991 IPC_WiperCtrl "雨刮控制 
+00b/01b/10b
+关/低速挡/高速挡";
+CM_ SG_ 2552274991 IPC_ElecCmd_EngExhaustBrk "0x00=Off；
+0x01=On;
+other=Not available;";
+CM_ SG_ 2552274991 IPC_ElecCmd_FrontFogLight "0x00=Off；
+0x01=On;
+other=Not available;";
+CM_ SG_ 2552274991 IPC_ElecCmd_SideLight "0x00=Off；
+0x01=On;
+other=Not available;";
+CM_ SG_ 2552274991 IPC_ElecCmd_RotatingWarningLight "0x00=Off;
+0x01=Short circuit;
+0x03=On;
+other=Not available; ";
+CM_ SG_ 2552274991 IPC_ElecCmd_RightTurnSig "0x00=Off；
+0x01=On;
+other=Not available;";
+CM_ SG_ 2552274991 IPC_ElecCmd_RearWorkLight "0x00=Off；
+0x01=On;
+other=Not available;";
+CM_ SG_ 2552274991 IPC_ElecCmd_PositionLight "0x00=Off；
+0x01=On;
+other=Not available;";
+CM_ SG_ 2552274991 IPC_ElecCmd_LowBeamLight "0x00=Off；
+0x01=On;
+other=Not available;";
+CM_ SG_ 2552274991 IPC_ElecCmd_LeftTurnSig "0x00=Off；
+0x01=On;
+other=Not available;";
+CM_ SG_ 2552274991 IPC_ElecCmd_IPCCoolingFan "0x00=Off；
+0x01=On;
+other=Not available;";
+CM_ SG_ 2552274991 IPC_ElecCmd_HighBeamLight "0x00=Off；
+0x01=On;
+other=Not available;";
+CM_ SG_ 2552274991 IPC_ElecCmd_FrontWorkLight "0x00=Off；
+0x01=On;
+other=Not available;";
+CM_ SG_ 2552274991 IPC_ElecCmd_DoubleFlash "0x00=Off；
+0x01=On;
+other=Not available;";
+CM_ SG_ 2552274991 IPC_ElecCmd_AxleDiffSV "0x00=Off；
+0x01=On;
+other=Not available;";
+CM_ SG_ 2552274991 IPC_ElecCmd_AirHorn "0x00=Off；
+0x01=On;
+other=Not available;";
+CM_ SG_ 2350923823 IPC_LiftCtrl_LiftingSpeesMode " 举升速度模式 
+0x00/0x01/0x02
+举升油门由无人驾驶控制/线控举升油门模式1/线控举升油门模式2";
+CM_ SG_ 2350923823 IPC_LiftCtrl_LiftingCmd "0x00=Lifting down;
+0x01=Lifting up;
+0x11=No operation;
+other=Not available;";
+CM_ SG_ 2350923823 IPC_LiftCtrl_Enable "0x00=Lifting control disable
+0x01=Lifting control enable
+other=Not available;";
+CM_ SG_ 2350911791 IPC_ParkBrkCtrl_ParkingBrkCmd "0x00=Parking brake set;
+0x01=Parking brake not set;
+other=Not available;";
+CM_ SG_ 2350911791 IPC_ParkBrkCtrl_Enable "0x00=Parking brake control disable;
+0x01=Parking brake control enable;
+other=Not available;";
+CM_ SG_ 2350911535 IPC_BrkCtrl_Enable "0x00=Brake control disable;
+0x01=Brake control enable;
+other=Not available;";
+BA_DEF_ SG_  "GenSigSendType" ENUM  "Cyclic","OnWrite","OnWriteWithRepetition","OnChange","OnChangeWithRepetition","IfActive","IfActiveWithRepetition","NoSigSendType";
+BA_DEF_ SG_  "GenSigInactiveValue" INT 0 0;
+BA_DEF_ BO_  "GenMsgCycleTime" INT 0 0;
+BA_DEF_ BO_  "GenMsgSendType" ENUM  "Cyclic","not_used","not_used","not_used","not_used","Cyclic","not_used","IfActive","NoMsgSendType";
+BA_DEF_ BU_  "NmStationAddress" HEX 0 0;
+BA_DEF_  "DBName" STRING ;
+BA_DEF_  "BusType" STRING ;
+BA_DEF_DEF_  "GenSigSendType" "Cyclic";
+BA_DEF_DEF_  "GenSigInactiveValue" 0;
+BA_DEF_DEF_  "GenMsgCycleTime" 0;
+BA_DEF_DEF_  "GenMsgSendType" "NoMsgSendType";
+BA_DEF_DEF_  "NmStationAddress" 0;
+BA_DEF_DEF_  "DBName" "";
+BA_DEF_DEF_  "BusType" "CAN";
+BA_ "DBName" "TianJinZhongCaiTLI90_v228";
+VAL_ 2350919727 IPC_TransCtrl_TransRequestedGear 82 "R" 78 "N" 68 "D" 64 "No operation" ;
+

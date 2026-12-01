@@ -1,0 +1,60 @@
+algorothm_hz: 10
+debug_mode: false
+
+# 旧夹抱车 (clamp_oldcar) 3 路相机配置：话题与 configs/profiles/clamp_oldcar.yaml 对齐
+camera_defaults:
+  image_width: 1920
+  image_height: 1080
+  target_width: 1920
+  target_height: 1080
+  fps: 30
+  drop_before_convert: true
+  input_format: UYVY
+  backend: v4l2_cuda
+  use_gpu: true
+
+cameras:
+  - name: front
+    id: 0
+    pub_topic_name:
+      rgb_image: /front_camera/color/image_raw
+      camera_info: /front_camera/color/camera_info
+    camera_params:
+      fx: 1013.224114
+      cx: 914.976787
+      fy: 1008.874971
+      cy: 484.054597
+      ra_distortion1: -0.334208
+      ra_distortion2: 0.093571
+      tan_distortion1: -0.004879
+      tan_distortion2: 0.005009
+
+  - name: left
+    id: 2
+    pub_topic_name:
+      rgb_image: /left_camera/color/image_raw
+      camera_info: /left_camera/color/camera_info
+    camera_params:
+      fx: 1060.478558
+      cx: 991.595054
+      fy: 1056.939255
+      cy: 536.343801
+      ra_distortion1: -0.345650
+      ra_distortion2: 0.088681
+      tan_distortion1: 0.000726
+      tan_distortion2: -0.002326
+
+  - name: right
+    id: 4
+    pub_topic_name:
+      rgb_image: /right_camera/color/image_raw
+      camera_info: /right_camera/color/camera_info
+    camera_params:
+      fx: 1069.211141
+      cx: 951.755562
+      fy: 1074.180283
+      cy: 537.560846
+      ra_distortion1: -0.317625
+      ra_distortion2: 0.071520
+      tan_distortion1: 0.000296
+      tan_distortion2: 0.001193

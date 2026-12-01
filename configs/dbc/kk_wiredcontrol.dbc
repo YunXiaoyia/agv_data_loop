@@ -1,0 +1,264 @@
+VERSION ""
+
+
+NS_ : 
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+	BO_TX_BU_
+	BA_DEF_REL_
+	BA_REL_
+	BA_DEF_DEF_REL_
+	BU_SG_REL_
+	BU_EV_REL_
+	BU_BO_REL_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_: Publish
+VAL_TABLE_ SteerActivate 1 "激活" 0 "未激活" ;
+VAL_TABLE_ SteerControlMode 255 "曲率控制模式" 1 "轮偏角控制模式" ;
+VAL_TABLE_ RetarderActivate 1 "激活" 0 "未激活" ;
+VAL_TABLE_ VehicleLoad 1 "满载" 0 "空载" ;
+VAL_TABLE_ RadiatorFan 1 "开" 0 "关" ;
+VAL_TABLE_ Exhaust_BrakeOutput 1 "开" 0 "关" ;
+VAL_TABLE_ SolenoidValve 1 "开" 0 "关" ;
+VAL_TABLE_ AuxiliaryRadiator 1 "开" 0 "关" ;
+VAL_TABLE_ LighBackwork 1 "开" 0 "关" ;
+VAL_TABLE_ LightBackup 1 "开" 0 "关" ;
+VAL_TABLE_ LightBrake 1 "开" 0 "关" ;
+VAL_TABLE_ LightHazard 1 "开" 0 "关" ;
+VAL_TABLE_ LightStation 1 "开" 0 "关" ;
+VAL_TABLE_ LightSidemarker 1 "开" 0 "关" ;
+VAL_TABLE_ LightFrontwork 1 "开" 0 "关" ;
+VAL_TABLE_ LightFrontFog 1 "开" 0 "关" ;
+VAL_TABLE_ LightAir 1 "开" 0 "关" ;
+VAL_TABLE_ LightRotate 1 "开" 0 "关" ;
+VAL_TABLE_ LightFar 1 "开" 0 "关" ;
+VAL_TABLE_ LightNear 1 "开" 0 "关" ;
+VAL_TABLE_ LightRight 1 "开" 0 "关" ;
+VAL_TABLE_ LightLeft 1 "开" 0 "关" ;
+VAL_TABLE_ GearActivate 1 "激活" 0 "未激活" ;
+VAL_TABLE_ GearCommand 82 "R" 78 "N" 68 "D" 64 "无操作" ;
+VAL_TABLE_ Ele_activateStatus 1 "激活" 0 "未激活" ;
+VAL_TABLE_ EleHandbrakeStatus 1 "解除" 0 "刹车" ;
+
+
+BO_ 3221225472 VECTOR__INDEPENDENT_SIG_MSG: 0 Vector__XXX
+ SG_ New_Signal_125 : 0|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ New_Signal_124 : 0|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ reserve_2bit_3 : 0|2@1- (1,0) [0|0] "" Vector__XXX
+ SG_ reserve_2bit : 0|2@1- (1,0) [0|0] "" Vector__XXX
+ SG_ reserve1 : 0|8@1- (1,0) [0|0] "" Vector__XXX
+ SG_ auxiliary_radiator : 0|2@1- (1,0) [0|1] "" Vector__XXX
+ SG_ light_backup : 0|2@1- (1,0) [0|1] "" Vector__XXX
+ SG_ light_brake : 0|2@1- (1,0) [0|1] "" Vector__XXX
+ SG_ reserve10 : 0|8@1- (1,0) [0|0] "" Vector__XXX
+
+BO_ 2552296239 airConditioning_model: 8 Vector__XXX
+ SG_ reserve39 : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve38 : 48|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve_4bit_6 : 44|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ reserve_4bit_5 : 36|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ reserve_4bit_4 : 28|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ reserve_2bit_5 : 24|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ reserve_4bit_3 : 20|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ reserve_2bit_4 : 16|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ reserve_3bit : 13|3@1+ (1,0) [0|7] "" Vector__XXX
+ SG_ reserve_6bit : 2|6@1+ (1,0) [0|63] "" Vector__XXX
+ SG_ setWind_speed : 40|4@1+ (1,0) [0|7] "" Vector__XXX
+ SG_ drought_model : 32|4@1+ (1,0) [1|3] "" Vector__XXX
+ SG_ workmodel : 26|2@1+ (1,0) [0|2] "" Vector__XXX
+ SG_ demisting : 18|2@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ set_temperature : 8|5@1+ (1,0) [15|32] "" Vector__XXX
+ SG_ on_off : 0|2@1+ (1,0) [0|1] "" Vector__XXX
+
+BO_ 2350911791 ElectronicHandbrake_State: 8 Publish
+ SG_ reserve18 : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve17 : 32|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve16 : 24|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve15 : 16|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve14 : 8|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Ele_count : 60|4@1+ (1,0) [1|15] "" Vector__XXX
+ SG_ Ele_checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ Ele_activate_Status : 48|8@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ EleHandbrakeStatus : 0|8@1+ (1,0) [0|1] "" Vector__XXX
+
+BO_ 2552287279 VehicleLoad_State: 8 Publish
+ SG_ reserve35 : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve34 : 48|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve33 : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve32 : 32|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve31 : 24|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve30 : 8|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve29 : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ vehicle_load : 16|8@1+ (1,0) [0|1] "" Vector__XXX
+
+BO_ 2552274991 LightState: 8 Publish
+ SG_ reserve37 : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve36 : 48|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve_4bit_2 : 44|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ reserve_2bit_3 : 38|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ reserve_4bit_1 : 32|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ reserve_1bit_1 : 31|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ reserve_2bit_2 : 24|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ reserve_2bit_1 : 22|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ kettle : 30|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ windshieldwiper : 28|2@1+ (1,0) [0|2] "" Vector__XXX
+ SG_ radiator_fan : 42|2@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ exhaust_brake_output : 40|2@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ differntial_solenoid_valve : 36|2@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ light_backwork : 26|2@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ light_hazard : 20|2@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ light_station : 18|2@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ light_sidemarker : 16|2@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ light_frontwork : 14|2@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ light_frontfog : 12|2@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ light_air : 10|2@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ light_rotating : 8|2@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ light_far : 6|2@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ light_near : 4|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ light_right : 2|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ light_left : 0|2@1+ (1,0) [0|2] "" Vector__XXX
+
+BO_ 2350923823 Bucket_State: 8 Publish
+ SG_ bucketspeed_model : 8|8@1+ (1,0) [0|2] "" Vector__XXX
+ SG_ reserve9 : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve13 : 32|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve12 : 24|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve11 : 16|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ bucket_count : 60|4@1- (1,0) [1|15] "" Vector__XXX
+ SG_ bucket_checksum : 56|4@1- (1,0) [0|15] "" Vector__XXX
+ SG_ bucket_activate : 48|8@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ bucket_command : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 2350919727 GearPosition: 8 Publish
+ SG_ reserve22 : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve21 : 32|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve20 : 24|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve19 : 16|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ gear_count : 60|4@1+ (1,0) [1|15] "" Vector__XXX
+ SG_ gear_checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ gear_activate : 48|8@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ GearHighest : 8|8@1+ (1,-125) [1|6] "" Vector__XXX
+ SG_ GearCommand : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 2350915887 SteerAngle_Control: 8 Publish
+ SG_ Curvature_command : 16|16@1+ (1,0) [0|255] "km-1" Vector__XXX
+ SG_ reserve28 : 32|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ steercontrol_model : 40|8@1+ (1,0) [1|255] "" Vector__XXX
+ SG_ steer_count : 56|4@1+ (1,0) [1|15] "" Vector__XXX
+ SG_ steer_checksum : 60|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ steer_activate : 48|8@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ steer_control : 0|16@1- (0.01,-50) [-50|50] "deg" Vector__XXX
+
+BO_ 2350912047 RetarderTorque_Percent: 8 Publish
+ SG_ reserve27 : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve26 : 32|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve25 : 24|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve24 : 16|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve23 : 8|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Retarder_count : 60|4@1+ (1,0) [1|15] "" Vector__XXX
+ SG_ Retarder_checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ Retarder_activate : 48|8@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Retarder_per : 0|8@1- (0.01,-1.25) [-1.25|0] "" Vector__XXX
+
+BO_ 2350911535 Brake_decel: 8 Publish
+ SG_ reserve8 : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve7 : 32|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve6 : 24|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve5 : 16|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Decel_count : 60|4@1+ (1,0) [1|15] "" Vector__XXX
+ SG_ Decel_checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ Decel_activate_Status : 48|8@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ BrakeDecel : 0|16@1- (0.00048828125,-15.687) [-5.5|0] "m/s2" Vector__XXX
+
+BO_ 2350907439 AccPedal_percent: 8 Publish
+ SG_ reserve4 : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve3 : 32|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve2 : 24|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ reserve1 : 16|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Acc_count : 60|4@1+ (1,0) [1|15] "" Vector__XXX
+ SG_ Acc_checksum : 56|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ Acc_activate : 48|8@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Acc_activate_Status : 8|8@1+ (1,0) [0|17] "" Vector__XXX
+ SG_ AccPedal_per : 0|8@1+ (0.004,0) [0|1] "" Vector__XXX
+
+BO_ 2552299311 Handshaking: 8 Publish
+ SG_ HandShake_name8 : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ HandShake_name7 : 48|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ HandShake_name6 : 40|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ HandShake_name5 : 32|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ HandShake_name4 : 24|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ HandShake_name3 : 16|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ HandShake_name2 : 8|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ HandShake_name1 : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+
+
+CM_ BO_ 3221225472 "This is a message for not used signals, created by Vector CANdb++ DBC OLE DB Provider.";
+BA_DEF_  "BusType" STRING ;
+BA_DEF_ BU_  "NodeLayerModules" STRING ;
+BA_DEF_ BU_  "ECU" STRING ;
+BA_DEF_ BU_  "CANoeJitterMax" INT 0 0;
+BA_DEF_ BU_  "CANoeJitterMin" INT 0 0;
+BA_DEF_ BU_  "CANoeDrift" INT 0 0;
+BA_DEF_ BU_  "CANoeStartDelay" INT 0 0;
+BA_DEF_DEF_  "BusType" "";
+BA_DEF_DEF_  "NodeLayerModules" "";
+BA_DEF_DEF_  "ECU" "";
+BA_DEF_DEF_  "CANoeJitterMax" 0;
+BA_DEF_DEF_  "CANoeJitterMin" 0;
+BA_DEF_DEF_  "CANoeDrift" 0;
+BA_DEF_DEF_  "CANoeStartDelay" 0;
+VAL_ 3221225472 auxiliary_radiator 1 "开" 0 "关" ;
+VAL_ 3221225472 light_backup 1 "开" 0 "关" ;
+VAL_ 3221225472 light_brake 1 "开" 0 "关" ;
+VAL_ 2350911791 Ele_activate_Status 1 "激活" 0 "未激活" ;
+VAL_ 2350911791 EleHandbrakeStatus 1 "解除" 0 "刹车" ;
+VAL_ 2552287279 vehicle_load 1 "满载" 0 "空载" ;
+VAL_ 2552274991 radiator_fan 1 "开" 0 "关" ;
+VAL_ 2552274991 exhaust_brake_output 1 "开" 0 "关" ;
+VAL_ 2552274991 differntial_solenoid_valve 1 "开" 0 "关" ;
+VAL_ 2552274991 light_backwork 1 "开" 0 "关" ;
+VAL_ 2552274991 light_hazard 1 "开" 0 "关" ;
+VAL_ 2552274991 light_station 1 "开" 0 "关" ;
+VAL_ 2552274991 light_sidemarker 1 "开" 0 "关" ;
+VAL_ 2552274991 light_frontwork 1 "开" 0 "关" ;
+VAL_ 2552274991 light_frontfog 1 "开" 0 "关" ;
+VAL_ 2552274991 light_air 1 "开" 0 "关" ;
+VAL_ 2552274991 light_rotating 1 "开" 0 "关" ;
+VAL_ 2552274991 light_far 1 "开" 0 "关" ;
+VAL_ 2552274991 light_near 1 "开" 0 "关" ;
+VAL_ 2552274991 light_right 1 "开" 0 "关" ;
+VAL_ 2552274991 light_left 1 "开" 0 "关" ;
+VAL_ 2350923823 bucket_activate 1 "激活" 0 "未激活" ;
+VAL_ 2350923823 bucket_command 17 "无动作" 1 "举升" 0 "下降" ;
+VAL_ 2350919727 gear_activate 1 "激活" 0 "未激活" ;
+VAL_ 2350919727 GearCommand 82 "R" 78 "N" 68 "D" 64 "无操作" ;
+VAL_ 2350915887 steercontrol_model 255 "曲率控制模式" 1 "轮偏角控制模式" ;
+VAL_ 2350915887 steer_count 1 "满载" 0 "空载" ;
+VAL_ 2350915887 steer_activate 1 "激活" 0 "未激活" ;
+VAL_ 2350912047 Retarder_activate 1 "激活" 0 "未激活" ;
+VAL_ 2350911535 Decel_activate_Status 1 "激活" 0 "未激活" ;
+VAL_ 2350907439 Acc_activate 1 "激活" 0 "未激活" ;
+VAL_ 2350907439 Acc_activate_Status 17 "无操作" 1 "启动" 0 "熄火" ;
+

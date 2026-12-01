@@ -1,0 +1,26 @@
+algorothm_hz: 10
+debug_mode: false
+
+camera_defaults:
+  image_width: 3840
+  image_height: 2160
+  target_width: 1920
+  target_height: 1080
+  fps: 30
+  drop_before_convert: true
+  input_format: UYVY
+  backend: v4l2_cuda
+  use_gpu: true
+
+cameras:
+  - name: camera
+    id: 0
+    camera_params:
+      fx: 1013.224114
+      cx: 914.976787
+      fy: 1008.874971
+      cy: 484.054597
+      ra_distortion1: -0.334208
+      ra_distortion2: 0.093571
+      tan_distortion1: -0.004879
+      tan_distortion2: 0.005009

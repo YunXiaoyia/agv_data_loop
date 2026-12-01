@@ -1,0 +1,85 @@
+# 离线全链路仿真模式配置 (在任意 PC / 无真车环境下可直接启动体验完整闭环)
+vehicle_id: "clamp_agv_sim_01"
+profile_name: "demo_sim"
+ros2_rmw: "rmw_cyclonedds_cpp"
+simulation_mode: true
+
+can_chassis:
+  enabled: true
+  channel: "vcan_chassis"
+  bitrate: 500000
+  protocol: "jiabao_new"
+  fork_wheel_offset_mm: 330.0
+  clamp_base_mm: 670.0
+  tolerance_ms: 120.0
+
+can_ins:
+  enabled: true
+  channel: "vcan_ins"
+  bitrate: 250000
+  protocol: "huace_ins"
+  leap_seconds: 18.0
+  compute_localization: true
+  world_origin_utm: [440340.0, 4152450.0, 0.0]
+  lever_arm_offset_m: [1.30, 0.60]
+  tolerance_ms: 120.0
+
+cameras:
+  - name: "front_cam"
+    enabled: true
+    source: "sim"
+    topic: "/front_camera/color/image_raw"
+    width: 320
+    height: 180
+    fps: 30
+    tolerance_ms: 150.0
+
+  - name: "left_cam"
+    enabled: true
+    source: "sim"
+    topic: "/left_camera/color/image_raw"
+    width: 320
+    height: 180
+    fps: 30
+    tolerance_ms: 150.0
+
+lidars:
+  - name: "main_lidar"
+    enabled: true
+    source: "sim"
+    topic: "/rslidar_points"
+    max_points: 0
+    tolerance_ms: 150.0
+
+alignment:
+  rate_hz: 10.0
+  master_sensor: "front_cam"
+  fallback_to_clock: true
+  takeover_window_seconds: 2.0
+  max_episode_seconds: 120.0
+  flush_every_frames: 30
+  video_backend: "raw_bmp"
+
+storage:
+  root_dir: "./data_store_sim"
+  max_disk_usage_pct: 90.0
+  max_local_gb: 0.0
+  protect_important_on_gc: true
+
+upload:
+  auto_upload: false
+  target_url: "file://./export_sim"
+  chunk_size_mb: 5
+  max_retries: 3
+  timeout_sec: 15.0
+  bandwidth_limit_mbps: 0.0
+  delete_archive_after_upload: true
+  presets:
+    - label: "本地导出目录 (file://./export_sim)"
+      url: "file://./export_sim"
+    - label: "云服务器 HTTP 断点续传 (60.28.24.166)"
+      url: "http://60.28.24.166:9089"
+
+web:
+  host: "127.0.0.1"
+  port: 8088

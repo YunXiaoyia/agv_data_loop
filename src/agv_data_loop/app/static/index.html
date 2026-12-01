@@ -1,0 +1,1441 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>夹抱车数据采集 · AGV 独立数据闭环工作台</title>
+  <style>
+    :root {
+      --bg: #0b111a;
+      --panel: #131c2a;
+      --panel-2: #192436;
+      --border: #26354d;
+      --text: #eef4fc;
+      --muted: #93a5be;
+      --primary: #2563eb;
+      --primary-hover: #3b82f6;
+      --success: #16a34a;
+      --warn: #d97706;
+      --danger: #dc2626;
+      --cyan: #06b6d4;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; user-select: none; }
+    input, textarea, .mono { user-select: text; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 24px;
+      background: #0f1724;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.ok { color: #4ade80; border-color: #166534; background: rgba(22, 163, 74, 0.15); }
+    .badge.warn { color: #fbbf24; border-color: #92400e; background: rgba(217, 119, 6, 0.16); }
+    .badge.err { color: #f87171; border-color: #991b1b; background: rgba(220, 38, 38, 0.16); }
+    .badge.info { color: #38bdf8; border-color: #0369a1; background: rgba(6, 182, 212, 0.15); }
+    .badge.tag { color: #c4b5fd; border-color: #5b21b6; background: rgba(139, 92, 246, 0.16); }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 9px 15px;
+      font-size: 14px;
+      font-weight: 600;
+      transition: all 0.15s;
+    }
+    button:hover { border-color: #4b5e7a; background: #223047; }
+    button:active { transform: translateY(1px); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+    .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-warn { background: rgba(217, 119, 6, 0.22); border-color: #d97706; color: #fde68a; }
+    .btn-warn:hover { background: rgba(217, 119, 6, 0.34); border-color: #f59e0b; }
+    .btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+    .btn-danger:hover { background: #ef4444; border-color: #ef4444; }
+    .btn-sm { padding: 5px 11px; font-size: 12px; border-radius: 7px; }
+    .btn-danger-sm { padding: 5px 11px; font-size: 12px; border-radius: 7px; color: #fca5a5; border-color: #7f1d1d; }
+
+    /* ================= 采集师傅极简视图样式 ================= */
+    .op-wrap {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 22px 20px 44px;
+      display: grid;
+      gap: 18px;
+    }
+    .op-readiness {
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      display: grid;
+      gap: 12px;
+    }
+    .op-readiness.ready { border-color: #166534; background: linear-gradient(180deg, rgba(22, 163, 74, 0.14), rgba(19, 28, 42, 0.96)); }
+    .op-readiness.starting { border-color: #0369a1; background: linear-gradient(180deg, rgba(6, 182, 212, 0.15), rgba(19, 28, 42, 0.96)); }
+    .op-readiness.partial, .op-readiness.offline { border-color: #92400e; background: linear-gradient(180deg, rgba(217, 119, 6, 0.16), rgba(19, 28, 42, 0.96)); }
+    .op-ready-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .op-ready-title {
+      font-size: 19px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .op-group-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .op-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 600;
+      background: rgba(11, 17, 26, 0.65);
+      border: 1px solid var(--border);
+    }
+    .op-pill.ok { color: #86efac; border-color: rgba(34, 197, 94, 0.4); }
+    .op-pill.bad { color: #fcd34d; border-color: rgba(245, 158, 11, 0.45); }
+
+    .op-hero-card {
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      display: grid;
+      gap: 18px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .op-hero-card.recording {
+      border-color: #ef4444;
+      box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.15);
+      background: linear-gradient(180deg, rgba(220, 38, 38, 0.11), var(--panel));
+    }
+    .op-timer-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 16px 20px;
+      border-radius: 12px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+    .op-state-label {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 22px;
+      font-weight: 800;
+    }
+    .op-clock {
+      font-size: 40px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 1px;
+    }
+    @keyframes recPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.25); opacity: 0.55; }
+    }
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+      background: #64748b;
+    }
+    .dot.live { background: #ef4444; box-shadow: 0 0 12px #ef4444; animation: recPulse 1.2s infinite; }
+    .dot.online { background: #22c55e; }
+
+    .op-scene-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .op-scene-chip {
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--panel-2);
+      border: 1px solid #334563;
+      color: #cbd5e1;
+      transition: all 0.15s;
+    }
+    .op-scene-chip:hover { border-color: #60a5fa; color: #fff; }
+    .op-scene-chip.selected {
+      background: rgba(37, 99, 235, 0.28);
+      border-color: #3b82f6;
+      color: #fff;
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+    }
+
+    .op-big-start {
+      width: 100%;
+      min-height: 88px;
+      font-size: 28px;
+      font-weight: 800;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #16a34a, #15803d);
+      border: 2px solid #22c55e;
+      color: #fff;
+      letter-spacing: 1px;
+      box-shadow: 0 8px 24px rgba(22, 163, 74, 0.28);
+    }
+    .op-big-start:hover { background: linear-gradient(135deg, #22c55e, #16a34a); }
+
+    .op-active-btns {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 14px;
+    }
+    @media (max-width: 640px) {
+      .op-active-btns { grid-template-columns: 1fr; }
+    }
+    .op-big-mark {
+      min-height: 82px;
+      font-size: 22px;
+      font-weight: 800;
+      border-radius: 14px;
+      background: rgba(217, 119, 6, 0.24);
+      border: 2px solid #f59e0b;
+      color: #fef08a;
+    }
+    .op-big-mark:hover { background: rgba(217, 119, 6, 0.36); }
+    .op-big-stop {
+      min-height: 82px;
+      font-size: 24px;
+      font-weight: 800;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #dc2626, #b91c1c);
+      border: 2px solid #f87171;
+      color: #fff;
+      box-shadow: 0 8px 24px rgba(220, 38, 38, 0.28);
+    }
+    .op-big-stop:hover { background: linear-gradient(135deg, #ef4444, #dc2626); }
+
+    .op-feedback {
+      font-size: 16px;
+      font-weight: 600;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: #0e1623;
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+    }
+
+    .op-summary-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+    .op-stats-strip {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      font-size: 15px;
+    }
+
+    /* ================= 工程师完整视图样式 ================= */
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 18px 22px 40px;
+      display: grid;
+      gap: 16px;
+    }
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+    }
+    .kpi-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); }
+    .kpi-val { font-size: 22px; font-weight: 700; margin-top: 4px; }
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 960px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .card-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin: 0 0 12px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .rec-panel { display: flex; flex-direction: column; gap: 12px; }
+    .rec-status-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+    .btn-hero-start {
+      flex: 1;
+      min-width: 190px;
+      padding: 14px 18px;
+      font-size: 16px;
+      background: linear-gradient(135deg, #16a34a, #15803d);
+      border-color: #16a34a;
+      color: #fff;
+    }
+    .btn-hero-stop {
+      flex: 1;
+      min-width: 190px;
+      padding: 14px 18px;
+      font-size: 16px;
+      background: linear-gradient(135deg, #dc2626, #b91c1c);
+      border-color: #dc2626;
+      color: #fff;
+    }
+    .tag-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      cursor: pointer;
+      color: #cbd5e1;
+      background: #1a2639;
+      border: 1px solid #334155;
+    }
+    .tag-chip:hover { border-color: #8b5cf6; color: #ede9fe; background: rgba(139, 92, 246, 0.22); }
+    .form-grid { display: grid; gap: 10px; }
+    .form-row { display: flex; flex-direction: column; gap: 4px; }
+    .form-row label { font-size: 12px; color: var(--muted); }
+    input[type="text"], input[type="number"], select {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #0d1420;
+      color: var(--text);
+      font-size: 13px;
+    }
+    .inline-flex { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .toast {
+      font-size: 12px;
+      padding: 7px 10px;
+      border-radius: 6px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      min-height: 32px;
+    }
+    .sensor-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 10px;
+    }
+    .sensor-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12px;
+    }
+    .sensor-hdr {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      font-size: 13px;
+      margin-bottom: 6px;
+    }
+    .kv-list { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; }
+    .cam-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .cam-box { background: #080d14; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .cam-box img { width: 100%; height: 145px; object-fit: cover; display: block; background: #05080d; }
+    .cam-caption { padding: 6px 10px; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab-btn { padding: 5px 12px; font-size: 12px; }
+    .tab-btn.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 10px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    .progress-wrap { width: 100px; height: 7px; background: #0b111a; border-radius: 99px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 6px; }
+    .progress-bar { height: 100%; background: var(--cyan); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 8, 13, 0.75);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      padding: 16px;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 480px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      display: grid;
+      gap: 14px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>夹抱车数据采集</span>
+      <span id="simBadge" class="badge warn" style="display:none;">仿真测试模式</span>
+      <span id="profileBadge" class="badge info" style="display:none;">--</span>
+    </div>
+    <div class="inline-flex">
+      <span id="vehicleBadge" class="badge">车辆: --</span>
+      <span id="diskBadge" class="badge">剩余空间: --</span>
+      <button id="btnModeToggle" class="btn-sm" onclick="toggleViewMode()">工程师设置</button>
+    </div>
+  </header>
+
+  <!-- ================= 1. 采集师傅极简模式 (默认展示) ================= -->
+  <main id="operatorView" class="op-wrap">
+    <!-- 顶部设备准备度灯牌 -->
+    <section id="opReadinessCard" class="op-readiness starting">
+      <div class="op-ready-top">
+        <div class="op-ready-title">
+          <span id="opReadyIcon">⏳</span>
+          <span id="opReadyHeadline">正在连接车载传感器，请稍候...</span>
+        </div>
+        <button id="btnOpEnsureReady" class="btn-primary" style="display:none;" onclick="ensureSensorsReady()">
+          重新检查并启动传感器
+        </button>
+      </div>
+      <div id="opGroupPills" class="op-group-pills"></div>
+    </section>
+
+    <!-- 超大核心录制面板 -->
+    <section id="opHeroCard" class="op-hero-card">
+      <div class="op-timer-box">
+        <div class="op-state-label">
+          <span id="opRecDot" class="dot"></span>
+          <span id="opRecStateText">准备就绪</span>
+        </div>
+        <div id="opRecClock" class="op-clock">00:00</div>
+      </div>
+
+      <!-- 采集中隐藏场景选择，空闲时一键点选（可不选） -->
+      <div id="opSceneSelector" class="op-scene-row">
+        <span style="font-size:14px;color:var(--muted);">作业类型（可不选）：</span>
+        <span class="op-scene-chip" data-tag="棉包取放" onclick="toggleOpScene(this)">棉包取放</span>
+        <span class="op-scene-chip" data-tag="堆垛对位" onclick="toggleOpScene(this)">堆垛对位</span>
+        <span class="op-scene-chip" data-tag="窄道行驶" onclick="toggleOpScene(this)">窄道行驶</span>
+        <span class="op-scene-chip" data-tag="异常场景" onclick="toggleOpScene(this)">异常场景</span>
+      </div>
+
+      <!-- 空闲态：单一超大绿色开始按钮 -->
+      <div id="opIdleActions">
+        <button id="btnOpStart" class="op-big-start" onclick="startRecord()">▶ 开始采集</button>
+      </div>
+
+      <!-- 录制态：标记重点 + 结束保存 -->
+      <div id="opActiveActions" class="op-active-btns" style="display:none;">
+        <button id="btnOpMark" class="op-big-mark" onclick="markEvent()">⭐ 标记异常 / 重点</button>
+        <button id="btnOpStop" class="op-big-stop" onclick="stopRecord()">⏹ 结束并保存</button>
+      </div>
+
+      <div id="opToast" class="op-feedback">点击上方绿色【开始采集】即可录制；结束时会自动保存并在有网时后台上传。</div>
+    </section>
+
+    <!-- 底部简明记录列表 -->
+    <section class="op-summary-card">
+      <div class="op-stats-strip">
+        <div style="font-weight:700;">最近采集记录</div>
+        <div class="inline-flex" style="gap:14px;font-size:14px;color:var(--muted);">
+          <span>本机共录 <strong style="color:var(--text);" id="opStatTotal">0</strong> 段</span>
+          <span>已上传 <strong style="color:#4ade80;" id="opStatUploaded">0</strong> 段</span>
+          <span>排队待传 <strong style="color:#38bdf8;" id="opStatPending">0</strong> 段</span>
+        </div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>采集时间</th>
+              <th>录制时长</th>
+              <th>当前状态</th>
+              <th style="text-align:right;">误录处理</th>
+            </tr>
+          </thead>
+          <tbody id="opEpisodeTbody">
+            <tr><td colspan="4" style="text-align:center;color:var(--muted);padding:18px;">暂无采集记录</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= 2. 工程师高级调试面板 (默认隐藏，右上角一键展开) ================= -->
+  <main id="engineerView" class="container" style="display:none;">
+    <section class="kpi-row">
+      <div class="kpi-card">
+        <div class="kpi-label">数据库总 Episodes</div>
+        <div class="kpi-val" id="kpiTotal">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">含人工接管 / 重点事件</div>
+        <div class="kpi-val" style="color:#fbbf24;" id="kpiTakeover">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">待上传 / 上传中</div>
+        <div class="kpi-val" style="color:#38bdf8;" id="kpiPending">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">已上传归档</div>
+        <div class="kpi-val" style="color:#4ade80;" id="kpiUploaded">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">本地占用空间</div>
+        <div class="kpi-val" id="kpiSize">0 MB</div>
+      </div>
+    </section>
+
+    <section class="main-grid">
+      <div class="card rec-panel">
+        <div class="card-title">
+          <span id="recCardTitle">1. 工程师采集控制 (10Hz 对齐 · Zarr + MP4)</span>
+          <span id="recBadge" class="badge">空闲待命</span>
+        </div>
+
+        <div class="rec-status-box">
+          <div>
+            <div style="font-size:13px;font-weight:700;">
+              <span id="recDot" class="dot"></span>
+              <span id="recTitle" style="margin-left:6px;">就绪，点击下方开始采集</span>
+            </div>
+            <div id="recSub" class="mono" style="color:var(--muted);margin-top:4px;">Episode: --</div>
+          </div>
+          <div style="text-align:right;">
+            <div id="recFrames" style="font-size:22px;font-weight:700;">0 帧</div>
+            <div id="recDuration" style="font-size:12px;color:var(--muted);">0.0 s</div>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:8px;">
+          <input id="recTagsInput" type="text" placeholder="可选标签 (逗号分隔，如 棉包取放, 窄道测试)" />
+          <input id="recNoteInput" type="text" placeholder="可选备注 (如 北库房3排)" />
+        </div>
+        <div class="inline-flex" style="gap:6px;">
+          <span style="font-size:11px;color:var(--muted);">快捷标签:</span>
+          <span class="tag-chip" onclick="appendTagInput('recTagsInput', '棉包取放')">+ 棉包取放</span>
+          <span class="tag-chip" onclick="appendTagInput('recTagsInput', '堆垛对位')">+ 堆垛对位</span>
+          <span class="tag-chip" onclick="appendTagInput('recTagsInput', '窄道测试')">+ 窄道测试</span>
+          <span class="tag-chip" onclick="appendTagInput('recTagsInput', '人工演示')">+ 人工演示</span>
+        </div>
+
+        <div class="btn-row">
+          <button id="btnStart" class="btn-hero-start" onclick="startRecord()">开始采集</button>
+          <button id="btnStop" class="btn-hero-stop" onclick="stopRecord()" disabled>停止采集并落盘入库</button>
+        </div>
+
+        <div class="btn-row">
+          <button id="btnMark" class="btn-warn" onclick="markEvent()" disabled>打标重点异常 (±window)</button>
+          <button id="btnSimTakeover" onclick="simTakeover()" style="display:none;">模拟人工接管 (Auto→Manual)</button>
+        </div>
+
+        <div id="recToast" class="toast">直连底盘 CAN / 华测惯导 RTK / 相机 / 激光雷达，落盘自动校验并加入上传队列。</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>2. 上传目标地址与策略 (支持热切换)</span>
+          <span id="uploadStateBadge" class="badge">空闲</span>
+        </div>
+        <div class="form-grid">
+          <div class="form-row">
+            <label>快速选择预设上传目标</label>
+            <select id="presetSelect" onchange="applyPreset()">
+              <option value="">-- 选择预设地址或下方手动输入 --</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label>上传目标 URL (支持 http://断点续传服务端 或 file://外接硬盘/NAS路径)</label>
+            <div class="inline-flex">
+              <input id="targetUrlInput" type="text" placeholder="http://60.28.24.166:9089 或 file:///media/usb/agv_episodes" style="flex:1;" />
+              <button class="btn-sm" onclick="testConnection()">测试连接</button>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div class="form-row">
+              <label>车辆编号 (Vehicle ID)</label>
+              <input id="vehicleIdInput" type="text" />
+            </div>
+            <div class="form-row">
+              <label>限速 (MB/s, 0=不限)</label>
+              <input id="bwLimitInput" type="number" min="0" step="0.5" />
+            </div>
+          </div>
+          <div class="inline-flex" style="justify-content:space-between;margin-top:4px;">
+            <label style="font-size:13px;cursor:pointer;">
+              <input id="autoUploadChk" type="checkbox" style="width:auto;margin-right:6px;" />
+              采集落盘后自动上传
+            </label>
+            <div class="inline-flex">
+              <button id="btnPauseUpload" class="btn-sm" onclick="togglePauseUpload()">暂停上传</button>
+              <button class="btn-primary btn-sm" onclick="saveSettings()">保存配置</button>
+            </div>
+          </div>
+          <div id="uploadToast" class="toast">等待上传任务或测试连接结果...</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title" style="flex-wrap:wrap;">
+        <span>3. 实时传感器链路与底层 CAN 解析状态</span>
+        <div class="inline-flex">
+          <button id="btnTogglePreview" class="btn-sm" onclick="toggleCameraPreview()">开启画面预览 (节能关闭中)</button>
+          <div id="perceptionCtrlBar" class="inline-flex" style="display:none;">
+            <input id="perceptionWsInput" list="perceptionWsList" type="text" placeholder="自动探测内置 driver_ws 或车端工作空间..." style="width:280px;padding:5px 8px;font-size:12px;" />
+            <datalist id="perceptionWsList"></datalist>
+            <button id="btnEnsureAllEng" class="btn-primary btn-sm" onclick="ensureSensorsReady()">一键检查拉起全部</button>
+            <button id="btnStopPerception" class="btn-danger-sm" onclick="stopPerception()" style="display:none;">停止托管感知</button>
+          </div>
+        </div>
+      </div>
+      <div id="diagList" style="display:grid;gap:6px;margin-bottom:10px;"></div>
+      <div id="sensorGrid" class="sensor-grid"></div>
+      <div id="camGrid" class="cam-grid" style="display:none;"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
+        <span>4. 本地 Episode 数据库索引 (SQLite Catalog)</span>
+        <div class="tabs">
+          <button class="tab-btn active" onclick="setFilter('ALL', this)">全部</button>
+          <button class="tab-btn" onclick="setFilter('PENDING', this)">待上传</button>
+          <button class="tab-btn" onclick="setFilter('UPLOADED', this)">已上传</button>
+          <button class="tab-btn" onclick="setFilter('IMPORTANT', this)">重点 / 接管</button>
+          <button class="tab-btn" onclick="setFilter('FAILED', this)">失败</button>
+        </div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Episode ID</th>
+              <th>时长 / 帧数</th>
+              <th>大小</th>
+              <th>标签与事件</th>
+              <th>校验</th>
+              <th>上传状态 / 进度</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="episodeTbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Episode 标签与备注编辑弹窗 (工程师模式) -->
+  <div id="labelModal" class="modal-backdrop" onclick="if (event.target === this) closeLabelModal();">
+    <div class="modal-card">
+      <div class="card-title" style="margin:0;">
+        <span>编辑 Episode 标签与事件</span>
+        <button class="btn-sm" onclick="closeLabelModal()">关闭</button>
+      </div>
+      <div id="labelModalEpId" class="mono" style="color:var(--muted);"></div>
+      <div class="form-row">
+        <label>自定义标签 (逗号分隔，最多 12 个)</label>
+        <input id="modalTagsInput" type="text" placeholder="如：棉包取放, 窄道测试" />
+        <div class="inline-flex" style="gap:6px;margin-top:4px;">
+          <span class="tag-chip" onclick="appendTagInput('modalTagsInput', '棉包取放')">+ 棉包取放</span>
+          <span class="tag-chip" onclick="appendTagInput('modalTagsInput', '堆垛对位')">+ 堆垛对位</span>
+          <span class="tag-chip" onclick="appendTagInput('modalTagsInput', '窄道测试')">+ 窄道测试</span>
+          <span class="tag-chip" onclick="appendTagInput('modalTagsInput', '人工演示')">+ 人工演示</span>
+          <span class="tag-chip" onclick="appendTagInput('modalTagsInput', '废片待删')">+ 废片待删</span>
+        </div>
+      </div>
+      <div class="form-row">
+        <label>备注说明</label>
+        <input id="modalNoteInput" type="text" placeholder="如：驻车静态测试、叉取偏差复现" />
+      </div>
+      <div id="modalClearGroup" class="form-grid" style="gap:6px;font-size:12px;">
+        <label id="lblClearEstop" style="display:none;cursor:pointer;">
+          <input id="chkClearEstop" type="checkbox" style="width:auto;margin-right:6px;" />
+          清除【急停】事件计数 (驻车急停误触发时勾选)
+        </label>
+        <label id="lblClearMark" style="display:none;cursor:pointer;">
+          <input id="chkClearMark" type="checkbox" style="width:auto;margin-right:6px;" />
+          清除【打标】事件计数
+        </label>
+        <label id="lblClearTakeover" style="display:none;cursor:pointer;">
+          <input id="chkClearTakeover" type="checkbox" style="width:auto;margin-right:6px;" />
+          清除【接管】事件标记与计数
+        </label>
+      </div>
+      <div id="labelModalErr" style="display:none;color:#fca5a5;font-size:12px;"></div>
+      <div class="inline-flex" style="justify-content:flex-end;">
+        <button onclick="closeLabelModal()">取消</button>
+        <button class="btn-primary" onclick="saveEpisodeLabels()">保存标签</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 通用删除确认弹窗 -->
+  <div id="deleteModal" class="modal-backdrop" onclick="if (event.target === this) closeDeleteModal();">
+    <div class="modal-card">
+      <div class="card-title" style="margin:0;">
+        <span>确认删除这段录制数据</span>
+        <button class="btn-sm" onclick="closeDeleteModal()">取消</button>
+      </div>
+      <div id="deleteModalEpId" class="mono" style="color:var(--text);font-weight:700;"></div>
+      <div id="deleteModalInfo" style="font-size:14px;color:var(--muted);"></div>
+      <div id="deleteModalUploadingWarn" style="display:none;padding:8px 10px;border-radius:7px;font-size:13px;border:1px solid #92400e;background:rgba(217,119,6,0.14);color:#fde68a;">
+        ⚠️ 该段数据正在上传中，确认删除将立即停止上传并删除本机文件。
+      </div>
+      <div id="deleteModalErr" style="display:none;color:#fca5a5;font-size:13px;"></div>
+      <div class="inline-flex" style="justify-content:flex-end;">
+        <button onclick="closeDeleteModal()">返回保留</button>
+        <button id="btnConfirmDelete" class="btn-danger" onclick="confirmDeleteEpisode()">确认删除</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let viewMode = 'operator'; // 默认进入采集师傅极简模式
+    let selectedOpTag = '';
+    let currentFilter = 'ALL';
+    let currentCameras = [];
+    let previewEnabled = false;
+    let lastPreviewRefreshMs = 0;
+    let isPaused = false;
+    let episodesMap = {};
+    let editingEpisodeId = null;
+    let deletingEpisodeId = null;
+    let lastEpisodesSig = '';
+    let perceptionWsInitialized = false;
+
+    function toggleViewMode() {
+      viewMode = (viewMode === 'operator') ? 'engineer' : 'operator';
+      const isOp = viewMode === 'operator';
+      document.getElementById('operatorView').style.display = isOp ? 'grid' : 'none';
+      document.getElementById('engineerView').style.display = isOp ? 'none' : 'grid';
+      document.getElementById('profileBadge').style.display = isOp ? 'none' : 'inline-flex';
+      document.getElementById('btnModeToggle').textContent = isOp ? '工程师设置' : '← 返回采集员简版';
+      if (isOp && previewEnabled) {
+        toggleCameraPreview();
+      }
+      refreshStatus();
+      refreshEpisodes(true);
+    }
+
+    function toggleOpScene(chipEl) {
+      const tag = chipEl.getAttribute('data-tag') || '';
+      if (selectedOpTag === tag) {
+        selectedOpTag = '';
+        chipEl.classList.remove('selected');
+      } else {
+        selectedOpTag = tag;
+        document.querySelectorAll('.op-scene-chip').forEach(el => el.classList.remove('selected'));
+        chipEl.classList.add('selected');
+      }
+      const engInput = document.getElementById('recTagsInput');
+      if (engInput) engInput.value = selectedOpTag;
+    }
+
+    async function api(url, method = 'GET', body = null) {
+      const opts = { method, headers: {} };
+      if (body !== null) {
+        opts.headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify(body);
+      }
+      const resp = await fetch(url, opts);
+      try {
+        const data = await resp.json();
+        if (!resp.ok && data && typeof data === 'object' && data.ok === undefined) {
+          data.ok = false;
+        }
+        return data;
+      } catch (e) {
+        return { ok: false, error: 'HTTP ' + resp.status };
+      }
+    }
+
+    function fmtBytes(b) {
+      if (!b || b <= 0) return '0 KB';
+      if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+      return (b / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+
+    function fmtClock(sec) {
+      const total = Math.max(0, Math.floor(Number(sec) || 0));
+      const m = String(Math.floor(total / 60)).padStart(2, '0');
+      const s = String(total % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function fmtDurationHuman(sec) {
+      const s = Math.max(0, Math.round(Number(sec) || 0));
+      if (s < 60) return `${s} 秒`;
+      const m = Math.floor(s / 60);
+      const rem = s % 60;
+      return rem > 0 ? `${m} 分 ${rem} 秒` : `${m} 分钟`;
+    }
+
+    function fmtStartTime(unixSec) {
+      if (!unixSec) return '--';
+      const d = new Date(Number(unixSec) * 1000);
+      const pad = n => String(n).padStart(2, '0');
+      return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    function esc(v) {
+      return String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function setDualToast(msg) {
+      const opEl = document.getElementById('opToast');
+      const engEl = document.getElementById('recToast');
+      if (opEl) opEl.textContent = msg;
+      if (engEl) engEl.textContent = msg;
+    }
+
+    async function loadSettings() {
+      const s = await api('/api/settings');
+      document.getElementById('targetUrlInput').value = s.target_url || '';
+      document.getElementById('vehicleIdInput').value = s.vehicle_id || '';
+      document.getElementById('bwLimitInput').value = s.bandwidth_limit_mbps ?? 0;
+      document.getElementById('autoUploadChk').checked = !!s.auto_upload;
+
+      const sel = document.getElementById('presetSelect');
+      sel.innerHTML = '<option value="">-- 快速切换预设地址 --</option>';
+      (s.presets || []).forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.url;
+        opt.textContent = p.label + ' [' + p.url + ']';
+        sel.appendChild(opt);
+      });
+    }
+
+    function applyPreset() {
+      const val = document.getElementById('presetSelect').value;
+      if (val) document.getElementById('targetUrlInput').value = val;
+    }
+
+    async function saveSettings() {
+      const payload = {
+        target_url: document.getElementById('targetUrlInput').value.trim(),
+        vehicle_id: document.getElementById('vehicleIdInput').value.trim(),
+        bandwidth_limit_mbps: parseFloat(document.getElementById('bwLimitInput').value || '0'),
+        auto_upload: document.getElementById('autoUploadChk').checked,
+      };
+      const res = await api('/api/settings', 'POST', payload);
+      document.getElementById('uploadToast').textContent = res.ok ? '✅ 配置已保存并热生效' : ('❌ 保存失败: ' + (res.error || ''));
+      refreshStatus();
+    }
+
+    async function testConnection() {
+      const url = document.getElementById('targetUrlInput').value.trim();
+      document.getElementById('uploadToast').textContent = '⏳ 正在检测目标连通性...';
+      const res = await api('/api/upload/test', 'POST', { target_url: url });
+      document.getElementById('uploadToast').textContent = (res.ok ? '✅ ' : '❌ ') + (res.message || JSON.stringify(res));
+    }
+
+    async function togglePauseUpload() {
+      const res = await api('/api/upload/pause', 'POST', { paused: !isPaused });
+      isPaused = !!res.paused;
+      refreshStatus();
+    }
+
+    function appendTagInput(inputId, tag) {
+      const el = document.getElementById(inputId);
+      if (!el) return;
+      const existing = el.value.split(/[,，;；]+/).map(s => s.trim()).filter(Boolean);
+      if (!existing.includes(tag)) existing.push(tag);
+      el.value = existing.join(', ');
+    }
+
+    async function ensureSensorsReady() {
+      const ws = (document.getElementById('perceptionWsInput')?.value || '').trim();
+      setDualToast('⏳ 正在自动检查并启动 CAN 网卡与相机/雷达驱动，请稍候 3~5 秒...');
+      const res = await api('/api/system/ensure_ready', 'POST', { workspace_dir: ws || null });
+      setDualToast((res.ok ? '✅ ' : '⚠️ ') + (res.message || res.error || '已触发传感器检查'));
+      refreshStatus();
+    }
+
+    async function startRecord() {
+      document.getElementById('btnOpStart').disabled = true;
+      document.getElementById('btnStart').disabled = true;
+      setDualToast('⏳ 正在准备传感器并开启采集...');
+      const tagsRaw = (viewMode === 'operator')
+        ? selectedOpTag
+        : (document.getElementById('recTagsInput')?.value || '').trim();
+      const noteRaw = (viewMode === 'operator')
+        ? ''
+        : (document.getElementById('recNoteInput')?.value || '').trim();
+      const res = await api('/api/record/start', 'POST', { tags: tagsRaw, note: noteRaw });
+      if (res.ok) {
+        setDualToast('🔴 正在采集中... 完成后请点击【结束并保存】。');
+      } else {
+        setDualToast('❌ 启动采集失败: ' + (res.error || '请重试'));
+      }
+      refreshStatus();
+    }
+
+    async function stopRecord() {
+      document.getElementById('btnOpStop').disabled = true;
+      document.getElementById('btnStop').disabled = true;
+      setDualToast('⏳ 正在保存并校验数据，请勿断电...');
+      const res = await api('/api/record/stop', 'POST', {});
+      const ep = res.episode;
+      if (ep) {
+        if (ep.valid_status === 'VALID') {
+          setDualToast(`✅ 保存成功！本次共录制 ${fmtDurationHuman(ep.duration_s)}，已自动加入后台上传队列。`);
+        } else {
+          setDualToast(`⚠️ 已停止，但数据校验未通过 (${(ep.valid_errors || []).join('; ')})`);
+        }
+      } else {
+        setDualToast('采集已结束');
+      }
+      refreshStatus();
+      refreshEpisodes(true);
+    }
+
+    async function markEvent() {
+      const res = await api('/api/record/mark', 'POST', { note: 'operator_mark' });
+      setDualToast(res.ok ? '⭐ 已标记刚才这段重点情况，继续正常驾驶即可。' : ('⚠️ ' + (res.message || '')));
+      refreshStatus();
+    }
+
+    async function simTakeover() {
+      const res = await api('/api/sim/takeover', 'POST', { duration_s: 2.0 });
+      setDualToast('⚠️ ' + (res.message || ''));
+    }
+
+    async function startPerception() {
+      const ws = document.getElementById('perceptionWsInput').value.trim();
+      setDualToast('⏳ 正在拉起本车 ROS2 感知驱动...');
+      const res = await api('/api/perception/start', 'POST', { workspace_dir: ws || null });
+      setDualToast((res.ok ? '✅ ' : '❌ ') + (res.message || res.error || ''));
+      refreshStatus();
+    }
+
+    async function stopPerception() {
+      const res = await api('/api/perception/stop', 'POST', {});
+      setDualToast('⏹ ' + (res.message || ''));
+      refreshStatus();
+    }
+
+    async function bringUpCan() {
+      setDualToast('⏳ 正在检查并拉起配置中的 CAN 网卡...');
+      const res = await api('/api/can/up', 'POST', {});
+      setDualToast((res.ok ? '✅ ' : '⚠️ ') + (res.message || res.error || ''));
+      refreshStatus();
+    }
+
+    async function retryUpload(epId) {
+      const res = await api('/api/episodes/' + encodeURIComponent(epId) + '/upload', 'POST', {});
+      setDualToast(res.ok ? ('⬆️ 已加入上传队列: ' + epId) : ('❌ 触发上传失败: ' + (res.error || '未知错误')));
+      await refreshEpisodes(true);
+      await refreshStatus();
+    }
+
+    function deleteEpisode(epId) {
+      const ep = episodesMap[epId];
+      deletingEpisodeId = epId;
+      document.getElementById('deleteModalEpId').textContent = ep ? fmtStartTime(ep.start_time) + ' (' + epId + ')' : epId;
+      document.getElementById('deleteModalInfo').textContent = ep
+        ? `录制时长 ${fmtDurationHuman(ep.duration_s)} · 大小 ${fmtBytes(ep.size_bytes)}。删除后无法恢复。`
+        : '确认删除该段本地数据记录吗？';
+      const warnEl = document.getElementById('deleteModalUploadingWarn');
+      warnEl.style.display = (ep && ep.upload_status === 'UPLOADING') ? 'block' : 'none';
+      const errEl = document.getElementById('deleteModalErr');
+      errEl.style.display = 'none';
+      errEl.textContent = '';
+      document.getElementById('btnConfirmDelete').disabled = false;
+      document.getElementById('deleteModal').style.display = 'flex';
+    }
+
+    function closeDeleteModal() {
+      deletingEpisodeId = null;
+      document.getElementById('deleteModal').style.display = 'none';
+    }
+
+    async function confirmDeleteEpisode() {
+      if (!deletingEpisodeId) return;
+      const epId = deletingEpisodeId;
+      const btn = document.getElementById('btnConfirmDelete');
+      const errEl = document.getElementById('deleteModalErr');
+      btn.disabled = true;
+      errEl.style.display = 'none';
+      try {
+        const res = await api('/api/episodes/' + encodeURIComponent(epId) + '?force=1', 'DELETE');
+        if (res.ok) {
+          closeDeleteModal();
+          setDualToast('🗑️ 已删除该段录制数据');
+          await refreshEpisodes(true);
+          await refreshStatus();
+        } else {
+          const msg = res.error || '未知错误';
+          errEl.textContent = '删除失败: ' + msg;
+          errEl.style.display = 'block';
+        }
+      } catch (e) {
+        errEl.textContent = '删除请求异常: ' + String(e || '网络错误');
+        errEl.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function setFilter(f, btn) {
+      currentFilter = f;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      refreshEpisodes(true);
+    }
+
+    async function refreshStatus() {
+      try {
+        const st = await api('/api/status');
+        document.getElementById('profileBadge').textContent = '配置: ' + st.profile_name;
+        document.getElementById('vehicleBadge').textContent = '车辆: ' + st.vehicle_id;
+        document.getElementById('simBadge').style.display = st.simulation_mode ? 'inline-flex' : 'none';
+        document.getElementById('btnSimTakeover').style.display = st.simulation_mode ? 'inline-block' : 'none';
+
+        const stats = st.catalog_stats || {};
+        const uc = stats.upload_counts || {};
+        const totalCnt = stats.total_episodes ?? 0;
+        const pendingCnt = (uc.PENDING || 0) + (uc.UPLOADING || 0);
+        const uploadedCnt = uc.UPLOADED || 0;
+
+        if (stats.disk && stats.disk.total_gb) {
+          document.getElementById('diskBadge').textContent = `剩余空间: ${stats.disk.free_gb} GB`;
+        }
+
+        // ---- 更新采集师傅极简视图 ----
+        const rdy = st.readiness || { state: 'starting', headline: '正在检测设备...', groups: [] };
+        const rdyCard = document.getElementById('opReadinessCard');
+        rdyCard.className = 'op-readiness ' + (rdy.state || 'starting');
+        const iconMap = { ready: '🟢', starting: '⏳', partial: '🟠', offline: '🔴' };
+        document.getElementById('opReadyIcon').textContent = iconMap[rdy.state] || '⏳';
+        document.getElementById('opReadyHeadline').textContent = rdy.headline || '';
+        const perc = st.perception || {};
+        const showEnsureBtn = !rdy.all_ready && !st.simulation_mode && perc.supported;
+        document.getElementById('btnOpEnsureReady').style.display = showEnsureBtn ? 'inline-block' : 'none';
+
+        document.getElementById('opGroupPills').innerHTML = (rdy.groups || []).map(g =>
+          `<span class="op-pill ${g.ready ? 'ok' : 'bad'}">${g.ready ? '●' : '▲'} ${esc(g.label)}：${esc(g.detail)}</span>`
+        ).join('');
+
+        const rec = st.recording || {};
+        const isRec = !!rec.recording;
+        document.getElementById('opHeroCard').className = 'op-hero-card' + (isRec ? ' recording' : '');
+        document.getElementById('opRecDot').className = 'dot ' + (isRec ? 'live' : (rdy.all_ready ? 'online' : ''));
+        document.getElementById('opRecStateText').textContent = isRec ? '正在采集中' : '空闲待命';
+        document.getElementById('opRecClock').textContent = isRec ? fmtClock(rec.duration_s) : '00:00';
+        document.getElementById('opSceneSelector').style.display = isRec ? 'none' : 'flex';
+        document.getElementById('opIdleActions').style.display = isRec ? 'none' : 'block';
+        document.getElementById('opActiveActions').style.display = isRec ? 'grid' : 'none';
+        document.getElementById('btnOpStart').disabled = isRec;
+        document.getElementById('btnOpStop').disabled = !isRec;
+        document.getElementById('btnOpMark').disabled = !isRec;
+
+        document.getElementById('opStatTotal').textContent = totalCnt;
+        document.getElementById('opStatUploaded').textContent = uploadedCnt;
+        document.getElementById('opStatPending').textContent = pendingCnt;
+
+        // ---- 更新工程师视图 ----
+        if (st.rate_hz) {
+          const hzLabel = Number.isInteger(st.rate_hz) ? st.rate_hz : Number(st.rate_hz).toFixed(1);
+          document.getElementById('recCardTitle').textContent = `1. 工程师采集控制 (${hzLabel}Hz 对齐 · Zarr + MP4)`;
+        }
+        document.getElementById('kpiTotal').textContent = totalCnt;
+        document.getElementById('kpiTakeover').textContent = stats.takeover_episodes ?? 0;
+        document.getElementById('kpiPending').textContent = pendingCnt;
+        document.getElementById('kpiUploaded').textContent = uploadedCnt;
+        document.getElementById('kpiSize').textContent = (stats.local_mb ?? 0) + ' MB';
+
+        document.getElementById('btnStart').disabled = isRec;
+        document.getElementById('btnStop').disabled = !isRec;
+        document.getElementById('btnMark').disabled = !isRec;
+        document.getElementById('recDot').className = 'dot ' + (isRec ? 'live' : '');
+        document.getElementById('recBadge').className = 'badge ' + (isRec ? 'err' : '');
+        document.getElementById('recBadge').textContent = isRec ? '采集中' : '空闲待命';
+        document.getElementById('recTitle').textContent = isRec ? '正在同步采集多传感器数据' : '就绪，点击下方开始采集';
+        document.getElementById('recSub').textContent = isRec ? ('Episode: ' + rec.episode_id) : 'Episode: --';
+        document.getElementById('recFrames').textContent = (rec.num_frames || 0) + ' 帧';
+        document.getElementById('recDuration').textContent = (rec.duration_s || 0).toFixed(1) + ' s';
+
+        const up = st.upload || {};
+        isPaused = !!up.paused;
+        document.getElementById('btnPauseUpload').textContent = isPaused ? '恢复上传' : '暂停上传';
+        const upBadge = document.getElementById('uploadStateBadge');
+        if (isPaused) {
+          upBadge.className = 'badge warn';
+          upBadge.textContent = '已暂停';
+        } else if (up.active_episode_id) {
+          upBadge.className = 'badge info';
+          upBadge.textContent = `上传中 ${up.speed_mbps || 0} MB/s`;
+        } else {
+          upBadge.className = 'badge ok';
+          upBadge.textContent = up.auto_upload ? '自动队列待命' : '仅手动上传';
+        }
+
+        const pBar = document.getElementById('perceptionCtrlBar');
+        if (perc.supported) {
+          pBar.style.display = 'flex';
+          const wsInput = document.getElementById('perceptionWsInput');
+          if (!perceptionWsInitialized && perc.selected_workspace) {
+            wsInput.value = perc.selected_workspace;
+            perceptionWsInitialized = true;
+          }
+          const dl = document.getElementById('perceptionWsList');
+          dl.innerHTML = (perc.discovered_workspaces || []).map(w =>
+            `<option value="${esc(w.path)}">${esc((w.packages || []).join(', '))}</option>`
+          ).join('');
+          document.getElementById('btnStopPerception').style.display = perc.any_managed_running ? 'inline-block' : 'none';
+        } else {
+          pBar.style.display = 'none';
+        }
+
+        if (viewMode === 'engineer') {
+          const diagBox = document.getElementById('diagList');
+          const diags = st.diagnostics || [];
+          diagBox.style.display = diags.length ? 'grid' : 'none';
+          diagBox.innerHTML = diags.map(d => {
+            const isWarn = d.level === 'warn';
+            const bg = isWarn ? 'rgba(217, 119, 6, 0.13)' : 'rgba(6, 182, 212, 0.12)';
+            const bd = isWarn ? '#92400e' : '#0369a1';
+            const fg = isWarn ? '#fde68a' : '#bae6fd';
+            const icon = isWarn ? '⚠️ ' : 'ℹ️ ';
+            let actBtn = '';
+            if (d.action === 'start_perception') {
+              actBtn = `<button class="btn-primary btn-sm" style="margin-left:10px;white-space:nowrap;" onclick="startPerception()">一键启动感知</button>`;
+            } else if (d.action === 'bring_up_can') {
+              actBtn = `<button class="btn-primary btn-sm" style="margin-left:10px;white-space:nowrap;" onclick="bringUpCan()">一键拉起CAN</button>`;
+            }
+            return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 11px;border-radius:7px;font-size:12px;border:1px solid ${bd};background:${bg};color:${fg};"><span>${icon}${esc(d.text)}</span>${actBtn}</div>`;
+          }).join('');
+
+          const grid = document.getElementById('sensorGrid');
+          grid.innerHTML = (st.sensors || []).map(s => {
+            const kv = Object.entries(s.summary || {}).slice(0, 4).map(([k, v]) => `${esc(k)}: ${esc(v)}`).join('<br/>');
+            const badgeText = s.online ? (s.standby ? '待命节能' : (esc(s.hz) + ' Hz')) : '离线';
+            return `<div class="sensor-card">
+              <div class="sensor-hdr">
+                <span><span class="dot ${s.online ? 'online' : ''}" style="margin-right:6px;"></span>${esc(s.name)}</span>
+                <span class="badge ${s.online ? 'ok' : 'err'}">${badgeText}</span>
+              </div>
+              <div class="kv-list">${kv || '等待数据...'}</div>
+            </div>`;
+          }).join('');
+
+          const cams = st.cameras || [];
+          const camGrid = document.getElementById('camGrid');
+          if (JSON.stringify(cams) !== JSON.stringify(currentCameras)) {
+            currentCameras = cams;
+            camGrid.innerHTML = cams.map(c => `
+              <div class="cam-box">
+                <img id="cam_img_${esc(c)}" alt="${esc(c)}" />
+                <div class="cam-caption"><span>${esc(c)}</span><span>实时预览</span></div>
+              </div>`).join('');
+          }
+          camGrid.style.display = (previewEnabled && cams.length > 0) ? 'grid' : 'none';
+          if (previewEnabled && !document.hidden) {
+            const ts = Date.now();
+            if (ts - lastPreviewRefreshMs >= 1800) {
+              lastPreviewRefreshMs = ts;
+              currentCameras.forEach(c => {
+                const img = document.getElementById('cam_img_' + c);
+                if (img) img.src = `/api/cameras/${encodeURIComponent(c)}/preview.jpg?t=${ts}`;
+              });
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
+    function toggleCameraPreview() {
+      previewEnabled = !previewEnabled;
+      const btn = document.getElementById('btnTogglePreview');
+      if (btn) {
+        btn.textContent = previewEnabled ? '暂停画面预览 (按需拉流中)' : '开启画面预览 (节能关闭中)';
+        btn.className = previewEnabled ? 'btn-primary btn-sm' : 'btn-sm';
+      }
+      const camGrid = document.getElementById('camGrid');
+      if (camGrid) {
+        camGrid.style.display = (previewEnabled && currentCameras.length > 0) ? 'grid' : 'none';
+      }
+      if (previewEnabled) {
+        lastPreviewRefreshMs = 0;
+        refreshStatus();
+      }
+    }
+
+    function openLabelModal(epId) {
+      const ep = episodesMap[epId];
+      if (!ep) return;
+      editingEpisodeId = epId;
+      document.getElementById('labelModalEpId').textContent = epId;
+      document.getElementById('modalTagsInput').value = (ep.tags || []).join(', ');
+      document.getElementById('modalNoteInput').value = ep.operator_note || '';
+      document.getElementById('lblClearEstop').style.display = ((ep.e_stop_count || 0) > 0) ? 'block' : 'none';
+      document.getElementById('lblClearMark').style.display = ((ep.manual_mark_count || 0) > 0) ? 'block' : 'none';
+      document.getElementById('lblClearTakeover').style.display = ep.has_takeover ? 'block' : 'none';
+      document.getElementById('chkClearEstop').checked = false;
+      document.getElementById('chkClearMark').checked = false;
+      document.getElementById('chkClearTakeover').checked = false;
+      const errEl = document.getElementById('labelModalErr');
+      errEl.style.display = 'none';
+      errEl.textContent = '';
+      document.getElementById('labelModal').style.display = 'flex';
+    }
+
+    function closeLabelModal() {
+      editingEpisodeId = null;
+      document.getElementById('labelModal').style.display = 'none';
+    }
+
+    async function saveEpisodeLabels() {
+      if (!editingEpisodeId) return;
+      const epId = editingEpisodeId;
+      const payload = {
+        tags: document.getElementById('modalTagsInput').value,
+        operator_note: document.getElementById('modalNoteInput').value,
+        clear_e_stop: document.getElementById('chkClearEstop').checked,
+        clear_manual_mark: document.getElementById('chkClearMark').checked,
+        clear_takeover: document.getElementById('chkClearTakeover').checked,
+      };
+      const res = await api('/api/episodes/' + encodeURIComponent(epId) + '/labels', 'POST', payload);
+      if (res.ok) {
+        closeLabelModal();
+        setDualToast('🏷️ 已更新标签: ' + epId);
+        await refreshEpisodes(true);
+        await refreshStatus();
+      } else {
+        const msg = res.error || '未知错误';
+        const errEl = document.getElementById('labelModalErr');
+        errEl.textContent = '保存标签失败: ' + msg;
+        errEl.style.display = 'block';
+      }
+    }
+
+    function renderOperatorRecentTable(eps) {
+      const opTbody = document.getElementById('opEpisodeTbody');
+      const recent = (eps || []).slice(0, 6);
+      if (!recent.length) {
+        opTbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:18px;">暂无采集记录，点击上方绿色【开始采集】开始第一段录制</td></tr>';
+        return;
+      }
+      opTbody.innerHTML = recent.map(ep => {
+        const pct = Math.round(ep.upload_progress || 0);
+        let stBadge = '';
+        if (ep.valid_status !== 'VALID') {
+          stBadge = '<span class="badge err">校验异常</span>';
+        } else if (ep.upload_status === 'UPLOADED') {
+          stBadge = '<span class="badge ok">✅ 已上传完成</span>';
+        } else if (ep.upload_status === 'UPLOADING') {
+          stBadge = `<span class="badge info">⏳ 正在上传 ${pct}%</span>`;
+        } else if (ep.upload_status === 'FAILED') {
+          stBadge = '<span class="badge warn">⚠️ 待自动重试上传</span>';
+        } else {
+          stBadge = '<span class="badge">📦 已保存 (排队待传)</span>';
+        }
+        const tagHint = (ep.tags && ep.tags.length) ? ` <span class="badge tag">${esc(ep.tags[0])}</span>` : '';
+        const markHint = (ep.manual_mark_count > 0 || ep.has_takeover) ? ' <span class="badge warn">⭐重点</span>' : '';
+        const safeId = esc(ep.episode_id);
+        return `<tr>
+          <td>${esc(fmtStartTime(ep.start_time))}${tagHint}${markHint}</td>
+          <td>${esc(fmtDurationHuman(ep.duration_s))}</td>
+          <td>${stBadge}</td>
+          <td style="text-align:right;">
+            <button class="btn-danger-sm" data-ep="${safeId}" onclick="deleteEpisode(this.dataset.ep)">删除</button>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    async function refreshEpisodes(forceRender = false) {
+      let query = '/api/episodes?limit=50';
+      if (viewMode === 'engineer') {
+        if (currentFilter === 'PENDING') query += '&upload_status=PENDING';
+        else if (currentFilter === 'UPLOADED') query += '&upload_status=UPLOADED';
+        else if (currentFilter === 'FAILED') query += '&upload_status=FAILED';
+        else if (currentFilter === 'IMPORTANT') query += '&only_important=1';
+      }
+
+      const data = await api(query);
+      const eps = data.episodes || [];
+      const nextMap = {};
+      eps.forEach(ep => { nextMap[ep.episode_id] = ep; });
+      episodesMap = nextMap;
+
+      const sig = JSON.stringify({
+        m: viewMode,
+        f: currentFilter,
+        items: eps.map(ep => [
+          ep.episode_id,
+          ep.upload_status,
+          Math.round(ep.upload_progress || 0),
+          ep.valid_status,
+          ep.tags || [],
+          ep.operator_note || '',
+          ep.e_stop_count || 0,
+          ep.manual_mark_count || 0,
+          !!ep.has_takeover,
+          ep.takeover_count || 0,
+          !!ep.local_deleted,
+          ep.size_bytes || 0,
+          ep.num_frames || 0,
+          Number(ep.duration_s || 0).toFixed(1),
+          ep.upload_error || ''
+        ])
+      });
+      if (!forceRender && sig === lastEpisodesSig) return;
+      lastEpisodesSig = sig;
+
+      renderOperatorRecentTable(eps);
+
+      const tbody = document.getElementById('episodeTbody');
+      if (!eps.length) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:20px;">暂无符合条件的 Episode 数据</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = eps.map(ep => {
+        const badges = [];
+        (ep.tags || []).forEach(t => badges.push(`<span class="badge tag">${esc(t)}</span>`));
+        if (ep.operator_note) badges.push(`<span class="badge" title="${esc(ep.operator_note)}">备注: ${esc(ep.operator_note)}</span>`);
+        if (ep.has_takeover) badges.push(`<span class="badge warn">接管 x${ep.takeover_count}</span>`);
+        if (ep.manual_mark_count > 0) badges.push(`<span class="badge info">打标 x${ep.manual_mark_count}</span>`);
+        if (ep.e_stop_count > 0) badges.push(`<span class="badge err">急停 x${ep.e_stop_count}</span>`);
+        if (!badges.length) badges.push('<span class="badge">常规采集</span>');
+
+        const vCls = ep.valid_status === 'VALID' ? 'ok' : 'err';
+        let uCls = '';
+        if (ep.upload_status === 'UPLOADED') uCls = 'ok';
+        else if (ep.upload_status === 'FAILED') uCls = 'err';
+        else if (ep.upload_status === 'UPLOADING') uCls = 'info';
+
+        const pct = Math.round(ep.upload_progress || 0);
+        const safeId = esc(ep.episode_id);
+        return `<tr>
+          <td class="mono">${safeId}${ep.local_deleted ? ' <span class="badge">(已GC清理)</span>' : ''}</td>
+          <td>${(ep.duration_s || 0).toFixed(1)}s / ${Number(ep.num_frames) || 0} 帧</td>
+          <td>${fmtBytes(ep.size_bytes)}</td>
+          <td>${badges.join(' ')}</td>
+          <td><span class="badge ${vCls}">${esc(ep.valid_status)}</span></td>
+          <td>
+            <div class="progress-wrap"><div class="progress-bar" style="width:${pct}%"></div></div>
+            <span class="badge ${uCls}" title="${esc(ep.upload_error || '')}">${esc(ep.upload_status)} (${pct}%)</span>
+          </td>
+          <td class="inline-flex">
+            <button class="btn-sm" data-ep="${safeId}" onclick="openLabelModal(this.dataset.ep)">改标签</button>
+            <button class="btn-sm" data-ep="${safeId}" onclick="retryUpload(this.dataset.ep)" ${ep.local_deleted ? 'disabled' : ''}>上传</button>
+            <button class="btn-danger-sm" data-ep="${safeId}" onclick="deleteEpisode(this.dataset.ep)">删除</button>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      await loadSettings();
+      await refreshStatus();
+      await refreshEpisodes(true);
+      setInterval(() => {
+        if (!document.hidden) refreshStatus();
+      }, 1000);
+      setInterval(() => {
+        if (!document.hidden) refreshEpisodes(false);
+      }, 3000);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          refreshStatus();
+          refreshEpisodes(false);
+        }
+      });
+    });
+  </script>
+</body>
+</html>

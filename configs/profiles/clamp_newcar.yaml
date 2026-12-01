@@ -1,0 +1,140 @@
+# 新车 (夹抱叉车 NewCar) 独立数据闭环采集配置
+vehicle_id: "clamp_agv_new_01"
+profile_name: "clamp_newcar"
+ros2_rmw: "rmw_cyclonedds_cpp"
+auto_bringup_sensors: true    # 启动与开录前自动检查 CAN 网卡及相机/雷达驱动，未启动则自动拉起
+simulation_mode: false
+
+can_chassis:
+  enabled: true
+  channel: "can1"
+  bitrate: 500000
+  protocol: "jiabao_new"        # 解析 0x201~0x204, 0x215 (无需编译 wirecontrol_msgs)
+  fork_wheel_offset_mm: 330.0   # 前轮半半径高度补偿 (mm)
+  clamp_base_mm: 670.0          # 新车夹抱基础开度 (mm)
+  tolerance_ms: 100.0
+
+can_ins:
+  enabled: true
+  channel: "can2"
+  bitrate: 250000
+  protocol: "huace_ins"         # 解析华测惯导 0x320~0x32E (800~814, 无需编译 location_msgs)
+  leap_seconds: 18.0
+  compute_localization: true
+  world_origin_utm: [440340.0, 4152450.0, 0.0]
+  lever_arm_offset_m: [0.0, 0.0]
+  tolerance_ms: 100.0
+
+cameras:
+  - name: "front_cam"
+    enabled: true
+    source: "ros2"              # 支持 "ros2" (免编译订阅标准 Image) 或 "v4l2" (直采 /dev/video*)
+    topic: "/camera/color/front_image_raw"
+    msg_type: "Image"
+    device: "/dev/video0"
+    width: 1920
+    height: 1080
+    fps: 30
+    undistort: false
+    intrinsics: [1031.250565, 1033.721565, 966.067996, 539.400194]
+    dist_coeffs: [-0.307331, 0.067520, 0.002521, -0.001510, 0.0]
+    tolerance_ms: 150.0
+
+  - name: "left_cam"
+    enabled: true
+    source: "ros2"
+    topic: "/camera/color/left_image_raw"
+    msg_type: "Image"
+    device: "/dev/video1"
+    width: 1920
+    height: 1080
+    fps: 30
+    undistort: false
+    intrinsics: [1060.478558, 1056.939255, 991.595054, 536.343801]
+    dist_coeffs: [-0.345650, 0.088681, 0.000726, -0.002326, 0.0]
+    tolerance_ms: 150.0
+
+  - name: "right_cam"
+    enabled: true
+    source: "ros2"
+    topic: "/camera/color/right_image_raw"
+    msg_type: "Image"
+    device: "/dev/video3"
+    width: 1920
+    height: 1080
+    fps: 30
+    undistort: false
+    intrinsics: [1069.211141, 1074.180283, 951.755562, 537.560846]
+    dist_coeffs: [-0.317625, 0.071520, 0.000296, 0.001193, 0.0]
+    tolerance_ms: 150.0
+
+lidars:
+  - name: "front_lidar"         # 夹臂前向 RSAIRY（棉包感知 cotton_bale_detect 核心输入）
+    enabled: true
+    source: "ros2"
+    topic: "/front_points"
+    max_points: 0
+    tolerance_ms: 120.0
+
+  - name: "main_lidar"          # 车顶主雷达 RSHELIOS
+    enabled: true
+    source: "ros2"
+    topic: "/rslidar_points"
+    max_points: 0
+    tolerance_ms: 120.0
+
+  - name: "left_lidar"          # 左侧 Mid360
+    enabled: true
+    source: "ros2"
+    topic: "/left_lidar"
+    max_points: 0
+    tolerance_ms: 120.0
+
+  - name: "right_lidar"         # 右侧 Mid360
+    enabled: true
+    source: "ros2"
+    topic: "/right_lidar"
+    max_points: 0
+    tolerance_ms: 120.0
+
+  - name: "back_lidar"          # 后向 RSAIRY
+    enabled: true
+    source: "ros2"
+    topic: "/back_points"
+    max_points: 0
+    tolerance_ms: 120.0
+
+alignment:
+  rate_hz: 10.0
+  master_sensor: "front_cam"
+  fallback_to_clock: true
+  takeover_window_seconds: 3.0
+  max_episode_seconds: 300.0
+  flush_every_frames: 50
+  video_backend: "raw_bmp"
+
+storage:
+  root_dir: "./data_store"
+  max_disk_usage_pct: 85.0
+  max_local_gb: 0.0
+  protect_important_on_gc: true
+
+upload:
+  auto_upload: true
+  target_url: "http://60.28.24.166:9089"
+  chunk_size_mb: 10
+  max_retries: 5
+  timeout_sec: 30.0
+  bandwidth_limit_mbps: 0.0
+  delete_archive_after_upload: true
+  presets:
+    - label: "云服务器 HTTP 断点续传 (60.28.24.166)"
+      url: "http://60.28.24.166:9089"
+    - label: "车载外接移动硬盘 / U盘 (/media/usb)"
+      url: "file:///media/usb/agv_episodes"
+    - label: "本地测试导出目录 (./export_nas)"
+      url: "file://./export_nas"
+
+web:
+  host: "0.0.0.0"
+  port: 8088

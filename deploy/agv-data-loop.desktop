@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=夹抱车数据采集
+Comment=点击打开夹抱车数据采集应用（自动检查并启动传感器）
+Exec=/opt/agv_data_loop/deploy/launch_app.sh
+Icon=/opt/agv_data_loop/deploy/agv-data-loop.svg
+Terminal=false
+Categories=Utility;
+StartupNotify=true

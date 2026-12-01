@@ -1,0 +1,53 @@
+algorothm_hz: 5  # ROS 发布频率；drop_before_convert=true 时也作为 nvvidconv 前的丢帧目标频率
+debug_mode: false
+
+# 唯一推荐格式：cameras 数组里写几个相机，就启动几个相机。
+# 每路相机必须有自己的 camera_params，避免多相机误共用内参。
+camera_defaults:
+  image_width: 1920
+  image_height: 1080
+  target_width: 1920
+  target_height: 1080
+  fps: 30  # 相机采集频率，保持 30Hz UYVY
+  drop_before_convert: true  # 在 nvvidconv 前用 videorate drop-only 把 UYVY 丢到 algorothm_hz
+  input_format: UYVY
+  backend: v4l2_cuda  # V4L2 DMABUF -> VIC -> CUDA 去畸变；最终只下载一次供 ROS 发布
+  use_gpu: true  # 去畸变是否使用 GPU (cv::cuda::remap)
+
+cameras:
+  - name: front
+    id: 0
+    camera_params:
+      fx: 1031.250565
+      cx: 966.067996
+      fy: 1033.721565
+      cy: 539.400194
+      ra_distortion1: -0.307331
+      ra_distortion2: 0.067520
+      tan_distortion1: 0.002521
+      tan_distortion2: -0.001510
+
+  - name: left
+    id: 1
+    camera_params:
+      fx: 1060.478558
+      cx: 991.595054
+      fy: 1056.939255
+      cy: 536.343801
+      ra_distortion1: -0.345650
+      ra_distortion2: 0.088681
+      tan_distortion1:  0.000726
+      tan_distortion2: -0.002326
+
+  - name: right
+    id: 3
+    camera_params:
+      fx: 1069.211141
+      cx: 951.755562
+      fy: 1074.180283
+      cy: 537.560846
+      ra_distortion1:  -0.317625
+      ra_distortion2: 0.071520
+      tan_distortion1: 0.000296
+      tan_distortion2: 0.001193
+
