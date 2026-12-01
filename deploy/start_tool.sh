@@ -25,13 +25,43 @@ IS_BACKGROUND=0
 IS_SIM=0
 WITH_CAN=0
 WITH_DRIVERS=0
+DO_RESTART=0
+DO_STOP=0
 CHECK_PORT="8088"
 CLI_ARGS=()
+
+stop_existing_instance() {
+    local _pids
+    _pids="$(pgrep -f "agv_data_loop\.app\.cli" || true)"
+    if [ -z "${_pids}" ]; then
+        return 0
+    fi
+    echo "[agv_data_loop] 正在停止旧后台进程 (PID: $(echo "${_pids}" | tr '\n' ' '))..."
+    kill ${_pids} 2>/dev/null || true
+    for _w in $(seq 1 30); do
+        if ! pgrep -f "agv_data_loop\.app\.cli" >/dev/null 2>&1; then
+            break
+        fi
+        sleep 0.1
+    done
+    if pgrep -f "agv_data_loop\.app\.cli" >/dev/null 2>&1; then
+        pkill -9 -f "agv_data_loop\.app\.cli" 2>/dev/null || true
+        sleep 0.2
+    fi
+}
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --background)
             IS_BACKGROUND=1
+            shift
+            ;;
+        --restart)
+            DO_RESTART=1
+            shift
+            ;;
+        --stop)
+            DO_STOP=1
             shift
             ;;
         --with-can)
@@ -49,12 +79,10 @@ while [ $# -gt 0 ]; do
             ;;
         --profile)
             PROFILE="${2:?缺少 profile 参数}"
-            CLI_ARGS+=("--profile" "${PROFILE}")
             shift 2
             ;;
         --profile=*)
             PROFILE="${1#--profile=}"
-            CLI_ARGS+=("$1")
             shift
             ;;
         --port)
@@ -73,6 +101,16 @@ while [ $# -gt 0 ]; do
             ;;
     esac
 done
+
+if [ "${DO_STOP}" -eq 1 ]; then
+    stop_existing_instance
+    echo "[agv_data_loop] 已停止后台服务。"
+    exit 0
+fi
+
+if [ "${DO_RESTART}" -eq 1 ]; then
+    stop_existing_instance
+fi
 
 # 0. 可选：启动前按当前 profile 安全拉起所需 CAN 网卡
 if [ "${IS_SIM}" -eq 0 ] && [ "${WITH_CAN}" -eq 1 ]; then

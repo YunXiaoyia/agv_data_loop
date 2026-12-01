@@ -123,7 +123,16 @@ if [ "${ENABLE_SERVICE}" -eq 1 ] && command -v systemctl >/dev/null 2>&1; then
     sudo cp "${RENDERED_SERVICE}" /etc/systemd/system/agv-data-loop.service
     sudo systemctl daemon-reload
     sudo systemctl enable --now agv-data-loop
-    echo "  [OK] 已开启开机后台自启服务 (agv-data-loop.service)"
+    sudo systemctl restart agv-data-loop
+    echo "  [OK] 已开启并重启开机后台自启服务 (agv-data-loop.service)"
+elif command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet agv-data-loop 2>/dev/null; then
+    sudo cp "${RENDERED_SERVICE}" /etc/systemd/system/agv-data-loop.service
+    sudo systemctl daemon-reload
+    sudo systemctl restart agv-data-loop
+    echo "  [OK] 已更新并自动重启后台服务 (agv-data-loop.service)"
+elif pgrep -f "agv_data_loop\.app\.cli" >/dev/null 2>&1; then
+    echo "  [热更新] 检测到正在运行的旧版后台服务，正在重启以加载最新代码与配置 (${PROFILE})..."
+    bash "${SCRIPT_DIR}/start_tool.sh" --profile "${PROFILE}" --auto-bringup --background --restart
 else
     echo "  [提示] 如需随域控开机自动后台运行，可执行:"
     echo "         sudo cp ${RENDERED_SERVICE} /etc/systemd/system/agv-data-loop.service && sudo systemctl daemon-reload && sudo systemctl enable --now agv-data-loop"
