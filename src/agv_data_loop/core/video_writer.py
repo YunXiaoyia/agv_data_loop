@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import platform
 import queue
@@ -14,7 +15,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from .png_utils import encode_rgb_to_bmp, encode_rgb_to_png, resize_rgb_nearest
+from .png_utils import encode_rgb_to_bmp, encode_rgb_to_jpeg, encode_rgb_to_png, resize_rgb_nearest
 
 
 IMAGE_SEQUENCE_BACKENDS = {"raw_bmp", "raw_png", "bmp", "png"}
@@ -522,10 +523,13 @@ class AsyncCameraVideoWriter:
         self._worker.start()
 
     def _init_backend(self) -> None:
-        pref = self.preferred_backend
+        pref = str(self.preferred_backend or "auto").strip().lower()
 
         # 1. Jetson GStreamer NVENC (aarch64 Linux)
-        if pref in ("auto", "gstreamer_nvenc") and platform.machine().lower() in ("aarch64", "arm64"):
+        if pref in ("auto", "gstreamer_nvenc", "gstreamer_nvenc_mp4") and platform.machine().lower() in (
+            "aarch64",
+            "arm64",
+        ):
             try:
                 import cv2  # type: ignore
 
@@ -554,7 +558,7 @@ class AsyncCameraVideoWriter:
                 pass
 
         # 2. OpenCV VideoWriter
-        if pref in ("auto", "opencv"):
+        if pref in ("auto", "opencv", "opencv_mp4", "gstreamer_nvenc", "gstreamer_nvenc_mp4"):
             try:
                 import cv2  # type: ignore
 
@@ -569,7 +573,7 @@ class AsyncCameraVideoWriter:
                 pass
 
         # 3. FFmpeg subprocess pipe
-        if pref in ("auto", "ffmpeg"):
+        if pref in ("auto", "ffmpeg", "ffmpeg_mp4", "gstreamer_nvenc", "gstreamer_nvenc_mp4"):
             ffmpeg_bin = shutil.which("ffmpeg")
             if ffmpeg_bin:
                 try:
@@ -613,10 +617,10 @@ class AsyncCameraVideoWriter:
     def submit_frame(self, rgb_frame: Optional[np.ndarray]) -> None:
         if rgb_frame is None:
             self.placeholder_frames += 1
-            frame = np.zeros((self.height, self.width, 3), dtype=np.uint8)
+            self._queue.put(np.zeros((self.height, self.width, 3), dtype=np.uint8))
         else:
-            frame = resize_rgb_nearest(np.asarray(rgb_frame, dtype=np.uint8), self.width, self.height)
-        self._queue.put(frame)
+            # Defer resizing (e.g. 1920x1080 -> 960x540) to the background encode thread
+            self._queue.put(np.asarray(rgb_frame, dtype=np.uint8))
 
     def _encode_loop(self) -> None:
         while True:
@@ -625,6 +629,8 @@ class AsyncCameraVideoWriter:
                 self._queue.task_done()
                 break
             try:
+                if item.shape[1] != self.width or item.shape[0] != self.height:
+                    item = resize_rgb_nearest(item, self.width, self.height)
                 if self._cv2_writer is not None:
                     # Convert RGB -> BGR for OpenCV
                     bgr = np.ascontiguousarray(item[:, :, ::-1])
@@ -664,6 +670,8 @@ class AsyncCameraVideoWriter:
         return {
             "storage_mode": "mp4",
             "backend": self.active_backend,
+            "width": self.width,
+            "height": self.height,
             "frames_written": self.frames_written,
             "placeholder_frames": self.placeholder_frames,
             "faststart": faststart_ok,
@@ -764,5 +772,134 @@ class AsyncRawImageSequenceWriter:
             "placeholder_frames": self.placeholder_frames,
             "total_bytes": self.total_bytes,
             "faststart": True,
+            "error": str(self._error) if self._error else "",
+        }
+
+
+class AsyncKeyframeSampler:
+    """Low-rate native-resolution keyframe extractor for downstream perception labeling (e.g. 1Hz 1080p)."""
+
+    def __init__(
+        self,
+        keyframes_root: Path,
+        interval_s: float = 1.0,
+        jpeg_quality: int = 92,
+    ) -> None:
+        self.keyframes_root = Path(keyframes_root)
+        self.interval_s = max(0.0, float(interval_s))
+        self.jpeg_quality = max(50, min(98, int(jpeg_quality)))
+        self._last_sample_ts: Optional[float] = None
+        self.slots_sampled: int = 0
+        self.images_written: int = 0
+        self.dropped_slots: int = 0
+        self.total_bytes: int = 0
+        self.image_format: str = "jpg"
+        self._entries_by_cam: Dict[str, List[Dict[str, Any]]] = {}
+        self._error: Optional[Exception] = None
+
+        self._queue: "queue.Queue[Optional[Tuple[int, float, Dict[str, np.ndarray]]]]" = queue.Queue(
+            maxsize=32
+        )
+        self._worker: Optional[threading.Thread] = None
+        if self.interval_s > 0.0:
+            self.keyframes_root.mkdir(parents=True, exist_ok=True)
+            self._worker = threading.Thread(
+                target=self._write_loop, name="kf-sampler", daemon=True
+            )
+            self._worker.start()
+
+    def maybe_submit_slot(
+        self,
+        frame_idx: int,
+        slot_time: float,
+        native_frames: Dict[str, np.ndarray],
+    ) -> bool:
+        if self.interval_s <= 0.0 or self._worker is None or not native_frames:
+            return False
+        if self._last_sample_ts is not None and (slot_time - self._last_sample_ts) < (
+            self.interval_s - 1e-3
+        ):
+            return False
+
+        self._last_sample_ts = float(slot_time)
+        snapshot = {k: np.asarray(v, dtype=np.uint8) for k, v in native_frames.items() if v is not None}
+        if not snapshot:
+            return False
+        try:
+            self._queue.put_nowait((int(frame_idx), float(slot_time), snapshot))
+            self.slots_sampled += 1
+            return True
+        except queue.Full:
+            self.dropped_slots += 1
+            return False
+
+    def _write_loop(self) -> None:
+        while True:
+            item = self._queue.get()
+            if item is None:
+                self._queue.task_done()
+                break
+            frame_idx, slot_time, cam_frames = item
+            try:
+                for cam_name, rgb in cam_frames.items():
+                    cam_dir = self.keyframes_root / cam_name
+                    cam_dir.mkdir(parents=True, exist_ok=True)
+                    blob = encode_rgb_to_jpeg(rgb, quality=self.jpeg_quality)
+                    if blob is not None:
+                        ext = "jpg"
+                    else:
+                        blob = encode_rgb_to_png(rgb, compress_level=1)
+                        ext = "png"
+                    self.image_format = ext
+                    fname = f"frame_{frame_idx:06d}.{ext}"
+                    out_file = cam_dir / fname
+                    out_file.write_bytes(blob)
+                    self.images_written += 1
+                    self.total_bytes += len(blob)
+                    self._entries_by_cam.setdefault(cam_name, []).append(
+                        {
+                            "frame_idx": frame_idx,
+                            "timestamp": round(slot_time, 6),
+                            "file": f"keyframes/{cam_name}/{fname}",
+                            "width": int(rgb.shape[1]),
+                            "height": int(rgb.shape[0]),
+                        }
+                    )
+            except Exception as exc:
+                self._error = exc
+            finally:
+                self._queue.task_done()
+
+    def close(self) -> Dict[str, Any]:
+        if self._worker is not None:
+            self._queue.put(None)
+            self._worker.join(timeout=30.0)
+            self._worker = None
+
+        per_cam_counts = {k: len(v) for k, v in self._entries_by_cam.items()}
+        if self.images_written > 0:
+            index_payload = {
+                "interval_s": self.interval_s,
+                "image_format": self.image_format,
+                "slots_sampled": self.slots_sampled,
+                "images_written": self.images_written,
+                "cameras": self._entries_by_cam,
+            }
+            (self.keyframes_root / "index.json").write_text(
+                json.dumps(index_payload, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+        elif self.keyframes_root.exists():
+            shutil.rmtree(self.keyframes_root, ignore_errors=True)
+
+        return {
+            "enabled": self.interval_s > 0.0,
+            "interval_s": self.interval_s,
+            "dir": "keyframes" if self.images_written > 0 else "",
+            "image_format": self.image_format if self.images_written > 0 else "",
+            "slots_sampled": self.slots_sampled,
+            "images_written": self.images_written,
+            "dropped_slots": self.dropped_slots,
+            "total_bytes": self.total_bytes,
+            "camera_counts": per_cam_counts,
             "error": str(self._error) if self._error else "",
         }

@@ -1,4 +1,4 @@
-algorothm_hz: 5  # ROS 发布频率；drop_before_convert=true 时也作为 nvvidconv 前的丢帧目标频率
+algorothm_hz: 10  # ROS 发布频率 (30fps / 3 = 10.0Hz 均匀间隔，与 10Hz 激光雷达及对齐器 1:1 同频)
 debug_mode: false
 
 # 唯一推荐格式：cameras 数组里写几个相机，就启动几个相机。

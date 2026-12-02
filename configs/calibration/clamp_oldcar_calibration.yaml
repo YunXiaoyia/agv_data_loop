@@ -1,0 +1,42 @@
+# 旧夹抱车 (clamp_oldcar) 默认传感器内参、外参及门架参数
+vehicle_model: "jiabao_old"
+images_undistorted_by_driver: true
+
+arm_kinematics:
+  arm_angle_change_deg: -11.0
+  arm_height_offset_m: 0.326
+  pitch_rod_scale_mm: 0.1
+  pitch_rod_offset_mm: 524.6
+  link_a_mm: 549.897
+  link_b_mm: 712.891
+  base_angle_deg: 59.0975
+  origin_x_offset_m: 0.24
+  origin_z_base_m: 0.33
+  fork_wheel_offset_mm: 330.0
+  clamp_base_mm: 610.0
+
+camera_intrinsics:
+  front_cam:
+    native_width: 1920
+    native_height: 1080
+    fx: 1013.224114
+    fy: 1008.874971
+    cx: 914.976787
+    cy: 484.054597
+    dist_coeffs: [-0.334208, 0.093571, -0.004879, 0.005009, 0.0]
+  left_cam:
+    native_width: 1920
+    native_height: 1080
+    fx: 1060.478558
+    fy: 1056.939255
+    cx: 991.595054
+    cy: 536.343801
+    dist_coeffs: [-0.345650, 0.088681, 0.000726, -0.002326, 0.0]
+  right_cam:
+    native_width: 1920
+    native_height: 1080
+    fx: 1069.211141
+    fy: 1074.180283
+    cx: 951.755562
+    cy: 537.560846
+    dist_coeffs: [-0.317625, 0.071520, 0.000296, 0.001193, 0.0]

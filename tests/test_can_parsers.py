@@ -9,7 +9,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from agv_data_loop.collectors.can_chassis import ChassisCanCollector, encode_jiabao_frames
+from agv_data_loop.collectors.can_chassis import (
+    ACTION_CMD_DIM,
+    ChassisCanCollector,
+    encode_jiabao_control_frames,
+    encode_jiabao_frames,
+)
 from agv_data_loop.collectors.can_ins_rtk import InsRtkCanCollector, encode_huace_frames, wgs84_to_utm
 from agv_data_loop.collectors.can_utils import (
     DbcRuleSet,
@@ -73,10 +78,95 @@ class TestCanParsers(unittest.TestCase):
         arm = a_latest[1]
         self.assertAlmostEqual(float(arm[0]), 0.85, places=3)
         self.assertAlmostEqual(float(arm[1]), 3.0, places=1)
-        # clamp_width = 0.20 + 0.25 + 0.67 = 1.12m
+        # clamp_width = 0.20 + 0.25 + 0.67 = 1.12m; lateral_shift = 0.5 * (0.25 - 0.20) = 0.025m
         self.assertAlmostEqual(float(arm[2]), 1.12, places=3)
+        self.assertAlmostEqual(float(arm[3]), 0.025, places=4)
         self.assertAlmostEqual(float(arm[4]), 0.20, places=3)
         self.assertAlmostEqual(float(arm[5]), 0.25, places=3)
+
+    def test_reverse_signed_speed_and_new_old_control_frames(self) -> None:
+        c_buf = SensorRingBuffer("chassis", "can_chassis")
+        a_buf = SensorRingBuffer("arm", "can_arm")
+        cmd_buf = SensorRingBuffer("action_cmd", "can_action_cmd")
+        cfg_new = CanChassisConfig(protocol="jiabao_new", fork_wheel_offset_mm=330.0, clamp_base_mm=670.0)
+        col_new = ChassisCanCollector(cfg_new, c_buf, a_buf, enable_socket=False, action_cmd_buffer=cmd_buf)
+
+        t0 = time.time()
+        # Reverse gear == 1 must decode to negative speed_mps on both feedback (0x201) and command (0x210)
+        for cid, payload in encode_jiabao_frames(protocol="jiabao_new", gear=1, speed_mps=0.65):
+            col_new.process_can_frame(cid, payload, t0)
+        self.assertAlmostEqual(float(c_buf.latest_decoded()[1]["vector"][1]), -0.65, places=3)
+        self.assertEqual(int(c_buf.latest_decoded()[1]["vector"][4]), 1)
+
+        # Forward gear == 3 must decode to positive speed_mps
+        for cid, payload in encode_jiabao_frames(protocol="jiabao_new", gear=3, speed_mps=0.80):
+            col_new.process_can_frame(cid, payload, t0 + 0.02)
+        self.assertAlmostEqual(float(c_buf.latest_decoded()[1]["vector"][1]), 0.80, places=3)
+
+        # Newcar control frames (0x210, 0x220, 0x230, 0x240)
+        cmd_frames_new = encode_jiabao_control_frames(
+            protocol="jiabao_new",
+            wire_enable=1,
+            target_gear=1,
+            target_speed_mps=0.55,
+            target_steering_deg=-18.5,
+            fork_mode=2,
+            target_fork_height_m=1.15,
+            tilt_mode=1,
+            target_tilt_raw=88,
+            clamp_mode=1,
+            target_clamp_width_m=1.07,
+            lateral_mode=2,
+            target_lateral_m=0.24,
+            fork_wheel_offset_mm=330.0,
+            clamp_base_mm=670.0,
+        )
+        for cid, payload in cmd_frames_new:
+            col_new.process_can_frame(cid, payload, t0 + 0.04)
+
+        cmd_vec = cmd_buf.latest_decoded()[1]
+        self.assertEqual(cmd_vec.shape, (ACTION_CMD_DIM,))
+        self.assertAlmostEqual(float(cmd_vec[0]), -18.5, places=2)
+        self.assertAlmostEqual(float(cmd_vec[1]), -0.55, places=3)
+        self.assertEqual(int(cmd_vec[3]), 1)
+        self.assertEqual(int(cmd_vec[4]), 2)
+        self.assertAlmostEqual(float(cmd_vec[5]), 1.15, places=3)
+        self.assertEqual(int(cmd_vec[6]), 1)
+        self.assertAlmostEqual(float(cmd_vec[7]), 88.0, places=1)
+        self.assertEqual(int(cmd_vec[8]), 1)
+        self.assertAlmostEqual(float(cmd_vec[9]), 1.07, places=3)
+        self.assertEqual(int(cmd_vec[10]), 2)
+        self.assertAlmostEqual(float(cmd_vec[11]), 0.24, places=3)
+        self.assertEqual(int(cmd_vec[12]), 1)
+
+        # Oldcar control frames (0x210 with active brake in byte6, 0x220, 0x221)
+        cmd_buf_old = SensorRingBuffer("action_cmd", "can_action_cmd")
+        cfg_old = CanChassisConfig(protocol="jiabao_old", fork_wheel_offset_mm=330.0, clamp_base_mm=610.0)
+        col_old = ChassisCanCollector(cfg_old, c_buf, a_buf, enable_socket=False, action_cmd_buffer=cmd_buf_old)
+        cmd_frames_old = encode_jiabao_control_frames(
+            protocol="jiabao_old",
+            wire_enable=1,
+            target_gear=3,
+            target_speed_mps=0.9,
+            target_steering_deg=12.0,
+            target_brake_mpa=2.4,
+            fork_mode=1,
+            target_fork_height_m=0.60,
+            clamp_mode=2,
+            target_clamp_width_m=0.95,
+            target_lateral_m=-0.04,
+            fork_wheel_offset_mm=330.0,
+            clamp_base_mm=610.0,
+        )
+        for cid, payload in cmd_frames_old:
+            col_old.process_can_frame(cid, payload, t0 + 0.06)
+
+        cmd_old = cmd_buf_old.latest_decoded()[1]
+        self.assertAlmostEqual(float(cmd_old[1]), 0.0, places=3)  # Braking zeroes target velocity
+        self.assertAlmostEqual(float(cmd_old[2]), 2.4, places=2)
+        self.assertAlmostEqual(float(cmd_old[9]), 0.95, places=3)
+        self.assertAlmostEqual(float(cmd_old[11]), -0.04, places=3)
+        self.assertEqual(int(cmd_old[12]), 1)
 
     def test_jiabao_old_chassis_and_clamp(self) -> None:
         c_buf = SensorRingBuffer("chassis", "can_chassis")

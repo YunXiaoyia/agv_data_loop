@@ -16,8 +16,13 @@ import numpy as np
 from ..config import CameraSpec, LidarSpec
 from ..core.ring_buffer import SensorRingBuffer
 from .base import BaseCollector
-from .can_chassis import ChassisCanCollector, encode_jiabao_frames
+from .can_chassis import (
+    ChassisCanCollector,
+    encode_jiabao_control_frames,
+    encode_jiabao_frames,
+)
 from .can_ins_rtk import InsRtkCanCollector, encode_huace_frames
+from .ros2_std_bridge import format_decision_task_instruction
 
 
 def render_synthetic_forklift_view(
@@ -131,31 +136,61 @@ class SimVehicleCollector(BaseCollector):
                 phase = elapsed % 24.0
                 drive_mode = 0 if (18.0 <= phase <= 21.0) else 1
 
-            speed = 1.25 + 0.35 * math.sin(elapsed * 0.6)
+            phase24 = elapsed % 24.0
+            # Vehicle gear enum: 0=P, 1=R (Reverse), 2=N, 3=D (Forward)
+            gear = 1 if (12.0 <= phase24 < 15.0) else 3
+            speed_mag = 0.65 if gear == 1 else (1.25 + 0.35 * math.sin(elapsed * 0.6))
+            signed_speed = -speed_mag if gear == 1 else speed_mag
             steer = 12.0 * math.sin(elapsed * 0.5)
             fork_h = 0.55 + 0.35 * (0.5 + 0.5 * math.sin(elapsed * 0.4))
             clamp_l = 0.16 + 0.04 * math.sin(elapsed * 0.8)
+            clamp_r = clamp_l + 0.02 * math.sin(elapsed * 0.5)
 
             # 1. Inject real binary CAN frames at ~25Hz
             if self.chassis_collector is not None:
                 c_frames = encode_jiabao_frames(
                     protocol=self.chassis_collector.cfg.protocol,
                     drive_mode=drive_mode,
-                    gear=1,
+                    gear=gear,
                     e_stop=0,
                     steering_deg=steer,
-                    speed_mps=speed,
+                    speed_mps=speed_mag,
                     brake_mpa=0.0 if drive_mode == 1 else 1.2,
                     soc_pct=86,
                     fork_height_m=fork_h,
                     pitch_deg=2,
                     left_travel_m=clamp_l,
-                    right_travel_m=clamp_l,
+                    right_travel_m=clamp_r,
                     fork_wheel_offset_mm=self.chassis_collector.cfg.fork_wheel_offset_mm,
                     clamp_base_mm=self.chassis_collector.cfg.clamp_base_mm,
                 )
                 for cid, payload in c_frames:
                     self.chassis_collector.process_can_frame(cid, payload, now)
+
+                # Upper-controller wire-control commands are only present on CAN when drive_mode == 1
+                if drive_mode == 1:
+                    cmd_frames = encode_jiabao_control_frames(
+                        protocol=self.chassis_collector.cfg.protocol,
+                        wire_enable=1,
+                        target_gear=gear,
+                        target_speed_mps=signed_speed,
+                        target_steering_deg=steer + 1.5,
+                        target_brake_mpa=0.0,
+                        fork_mode=1,
+                        target_fork_height_m=min(2.0, fork_h + 0.05),
+                        tilt_mode=0,
+                        target_tilt_raw=2,
+                        clamp_mode=1,
+                        target_clamp_width_m=(
+                            clamp_l + clamp_r + self.chassis_collector.cfg.clamp_base_mm * 0.001
+                        ),
+                        lateral_mode=2,
+                        target_lateral_m=clamp_r,
+                        fork_wheel_offset_mm=self.chassis_collector.cfg.fork_wheel_offset_mm,
+                        clamp_base_mm=self.chassis_collector.cfg.clamp_base_mm,
+                    )
+                    for cid, payload in cmd_frames:
+                        self.chassis_collector.process_can_frame(cid, payload, now)
 
             if self.ins_collector is not None:
                 heading = (90.0 + 15.0 * math.sin(elapsed * 0.3)) % 360.0
@@ -168,9 +203,9 @@ class SimVehicleCollector(BaseCollector):
                     heading_deg=heading,
                     pitch_deg=0.4,
                     roll_deg=-0.2,
-                    vel_e=speed * math.sin(math.radians(heading)),
-                    vel_n=speed * math.cos(math.radians(heading)),
-                    vel_total=speed,
+                    vel_e=signed_speed * math.sin(math.radians(heading)),
+                    vel_n=signed_speed * math.cos(math.radians(heading)),
+                    vel_total=abs(signed_speed),
                     raw_gz_deg_s=steer * 0.3,
                     system_state=4,
                     sats_used=29,
@@ -208,6 +243,30 @@ class SimVehicleCollector(BaseCollector):
                         )
 
             self._stop_evt.wait(0.04)
+
+    def get_task_snapshot(self, since_ts: Optional[float] = None) -> Dict[str, Any]:
+        _ = since_ts
+        sim_task = {
+            "timestamp": round(time.time(), 4),
+            "task_id": "sim_cotton_001",
+            "task_type": "SOURCE_GRASP",
+            "task_orientation": "vertical",
+            "task_count_mode": [3, 1],
+            "bales_position": "near",
+            "arm_tilt": False,
+            "storage_id": 1,
+            "y_code": 2,
+            "col_range": [1, 1],
+            "layer_range": [1, 3],
+            "target_pose": [12.5, -3.2, 0.0, 90.0],
+        }
+        sim_task["language_instruction"] = format_decision_task_instruction(sim_task)
+        return {
+            "latest_task": sim_task,
+            "episode_tasks": [sim_task],
+            "active_perception_camera": "front",
+            "language_instruction": sim_task["language_instruction"],
+        }
 
     def status(self) -> Dict[str, Any]:
         return {

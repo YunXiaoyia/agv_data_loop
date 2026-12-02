@@ -160,8 +160,8 @@ def _header_stamp_or_now(msg: Any, max_clock_skew_s: float = 0.5) -> float:
     return now
 
 
-def _ensure_ros2_python_paths() -> None:
-    """Ensure `/opt/ros/<distro>` Python packages are on `sys.path` even if `PYTHONPATH` was reset."""
+def _ensure_ros2_python_paths(extra_workspaces: Sequence[Path] = ()) -> None:
+    """Ensure `/opt/ros/<distro>` and optional vehicle workspace `decision_msgs` paths are on `sys.path`."""
     if os.name == "nt":
         return
     py_ver = f"python{sys.version_info.major}.{sys.version_info.minor}"
@@ -185,6 +185,92 @@ def _ensure_ros2_python_paths() -> None:
             except OSError:
                 continue
 
+    for ws in extra_workspaces:
+        for pkg in ("decision_msgs",):
+            for sub in (
+                Path(ws) / "install" / pkg / "lib" / py_ver / "site-packages",
+                Path(ws) / "install" / pkg / "local" / "lib" / py_ver / "dist-packages",
+            ):
+                try:
+                    if sub.is_dir():
+                        s = str(sub)
+                        if s not in sys.path:
+                            sys.path.append(s)
+                except OSError:
+                    continue
+
+
+_TASK_TYPE_LABELS_ZH = {
+    "SOURCE_GRASP": "从源垛{orient}夹取{count_str}棉包",
+    "TARGET_UNLOAD": "向目标垛{orient}卸放{count_str}棉包",
+    "STAGING_UNLOAD": "向暂存区{orient}卸放{count_str}棉包",
+    "STAGING_GRASP": "从暂存区{orient}单列夹取{count_str}棉包",
+    "COMBINE_GRASP": "从暂存区{orient}双列组合夹取{count_str}棉包",
+    "TARGET_GRASP": "从成品垛{orient}拆垛夹取{count_str}棉包",
+    "GRASP": "在固定点位{orient}夹取{count_str}棉包",
+    "UNLOAD": "在固定点位{orient}卸放{count_str}棉包",
+    "DRIVING": "通道行驶移动任务",
+}
+
+
+def format_decision_task_instruction(task: Dict[str, Any]) -> str:
+    """Convert a structured `DecisionTask` dictionary into a concise VLA language instruction."""
+    raw_type = str(task.get("task_type") or "").strip()
+    if not raw_type:
+        return ""
+    key = raw_type.upper()
+    orient_raw = str(task.get("task_orientation") or "").lower()
+    if "horiz" in orient_raw or "横" in orient_raw:
+        orient = "横向"
+    elif "vert" in orient_raw or "纵" in orient_raw:
+        orient = "纵向"
+    else:
+        orient = ""
+
+    cm = task.get("task_count_mode")
+    if isinstance(cm, (list, tuple)) and len(cm) >= 2 and int(cm[0]) > 0 and int(cm[1]) > 0:
+        count_str = f" {int(cm[0])}×{int(cm[1])} "
+    else:
+        count_str = ""
+
+    tmpl = _TASK_TYPE_LABELS_ZH.get(key)
+    if tmpl is None:
+        return f"执行夹抱车任务: {raw_type}"
+    return tmpl.format(orient=orient, count_str=count_str)
+
+
+def extract_decision_task_dict(msg: Any, recv_ts: float) -> Dict[str, Any]:
+    """Extract serializable fields from `decision_msgs/msg/DecisionTask`."""
+    cm_raw = list(getattr(msg, "task_count_mode", []) or [])
+    cm = [int(cm_raw[0]), int(cm_raw[1])] if len(cm_raw) >= 2 else []
+    item: Dict[str, Any] = {
+        "timestamp": round(float(recv_ts), 4),
+        "task_id": str(getattr(msg, "task_id", "") or ""),
+        "task_type": str(getattr(msg, "task_type", "") or ""),
+        "task_orientation": str(getattr(msg, "task_orientation", "") or ""),
+        "task_count_mode": cm,
+        "bales_position": str(getattr(msg, "bales_position", "") or ""),
+        "arm_tilt": bool(getattr(msg, "arm_tilt", False)),
+        "storage_id": int(getattr(msg, "storage_id", 0) or 0),
+        "y_code": int(getattr(msg, "y_code", 0) or 0),
+        "col_range": [
+            int(getattr(msg, "col_first", 0) or 0),
+            int(getattr(msg, "col_last", 0) or 0),
+        ],
+        "layer_range": [
+            int(getattr(msg, "layer_first", 0) or 0),
+            int(getattr(msg, "layer_last", 0) or 0),
+        ],
+        "target_pose": [
+            round(float(getattr(msg, "agv_target_position_x", 0.0) or 0.0), 3),
+            round(float(getattr(msg, "agv_target_position_y", 0.0) or 0.0), 3),
+            round(float(getattr(msg, "agv_target_position_z", 0.0) or 0.0), 3),
+            round(float(getattr(msg, "agv_target_position_heading", 0.0) or 0.0), 2),
+        ],
+    }
+    item["language_instruction"] = format_decision_task_instruction(item)
+    return item
+
 
 class Ros2StdBridgeCollector(BaseCollector):
     """Subscribes to ROS2 standard camera/LiDAR topics using CycloneDDS & auto-matched QoS.
@@ -203,6 +289,7 @@ class Ros2StdBridgeCollector(BaseCollector):
         lidar_buffers: Dict[str, SensorRingBuffer],
         on_demand: bool = True,
         preserve_native_resolution: bool = True,
+        extra_workspaces: Optional[Sequence[Path]] = None,
     ) -> None:
         self.ros2_rmw = ros2_rmw
         self.cameras = [c for c in cameras if c.enabled and c.source == "ros2"]
@@ -211,6 +298,7 @@ class Ros2StdBridgeCollector(BaseCollector):
         self.lidar_buffers = lidar_buffers
         self.on_demand = bool(on_demand)
         self.preserve_native_resolution = bool(preserve_native_resolution)
+        self.extra_workspaces = [Path(p) for p in (extra_workspaces or ())]
 
         self._stop_evt = threading.Event()
         self._wake_evt = threading.Event()
@@ -221,6 +309,9 @@ class Ros2StdBridgeCollector(BaseCollector):
         self._topic_publishers: Dict[str, int] = {}
         self._topic_by_sensor: Dict[str, str] = {c.name: c.topic for c in self.cameras}
         self._topic_by_sensor.update({l.name: l.topic for l in self.lidars})
+        self._latest_task: Optional[Dict[str, Any]] = None
+        self._task_history: List[Dict[str, Any]] = []
+        self._active_perception_camera: str = ""
 
         self._thread: Optional[threading.Thread] = None
         self.available: bool = False
@@ -307,6 +398,37 @@ class Ros2StdBridgeCollector(BaseCollector):
         with self._state_lock:
             return sensor_name in self.active_qos
 
+    def record_decision_task(self, msg: Any, recv_ts: Optional[float] = None) -> Dict[str, Any]:
+        """Store a received `/decision/task` message into rolling task history."""
+        ts = float(recv_ts) if recv_ts is not None else _header_stamp_or_now(msg)
+        item = extract_decision_task_dict(msg, ts)
+        with self._state_lock:
+            self._latest_task = item
+            self._task_history.append(item)
+            if len(self._task_history) > 64:
+                self._task_history = self._task_history[-64:]
+        return item
+
+    def get_task_snapshot(self, since_ts: Optional[float] = None) -> Dict[str, Any]:
+        """Return latest `/decision/task` context and language instruction for episode metadata."""
+        with self._state_lock:
+            latest = dict(self._latest_task) if self._latest_task is not None else None
+            history = [
+                dict(t)
+                for t in self._task_history
+                if since_ts is None or float(t.get("timestamp", 0.0)) >= float(since_ts) - 1.0
+            ]
+            active_cam = self._active_perception_camera
+        if latest is None and not active_cam:
+            return {}
+        instruction = str(latest.get("language_instruction") or "") if latest else ""
+        return {
+            "latest_task": latest,
+            "episode_tasks": history,
+            "active_perception_camera": active_cam,
+            "language_instruction": instruction,
+        }
+
     def desired_active_sensors(self, now_mono: Optional[float] = None) -> Tuple[Set[str], Set[str]]:
         """Compute which ROS2 camera/LiDAR sensors should currently hold live subscriptions."""
         cur = time.monotonic() if now_mono is None else float(now_mono)
@@ -343,7 +465,7 @@ class Ros2StdBridgeCollector(BaseCollector):
         if self.ros2_rmw:
             os.environ["RMW_IMPLEMENTATION"] = self.ros2_rmw
 
-        _ensure_ros2_python_paths()
+        _ensure_ros2_python_paths(self.extra_workspaces)
         try:
             import rclpy  # type: ignore
             from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy  # type: ignore
@@ -353,6 +475,22 @@ class Ros2StdBridgeCollector(BaseCollector):
             self.last_error = f"ROS2 rclpy not installed in current Python ({exc})"
             self._sync_evt.set()
             return
+
+        DecisionTaskCls = None
+        try:
+            from decision_msgs.msg import DecisionTask as _DecisionTask  # type: ignore
+
+            DecisionTaskCls = _DecisionTask
+        except Exception:
+            DecisionTaskCls = None
+
+        StdStringCls = None
+        try:
+            from std_msgs.msg import String as _StdString  # type: ignore
+
+            StdStringCls = _StdString
+        except Exception:
+            StdStringCls = None
 
         owns_init = False
         node = None
@@ -365,6 +503,29 @@ class Ros2StdBridgeCollector(BaseCollector):
             self.last_error = ""
 
             subs: Dict[str, Any] = {}
+            aux_subs: List[Any] = []
+            aux_qos = QoSProfile(
+                history=HistoryPolicy.KEEP_LAST,
+                depth=5,
+                reliability=ReliabilityPolicy.RELIABLE,
+            )
+            if DecisionTaskCls is not None:
+                aux_subs.append(
+                    node.create_subscription(
+                        DecisionTaskCls,
+                        "/decision/task",
+                        lambda m: self.record_decision_task(m),
+                        aux_qos,
+                    )
+                )
+            if StdStringCls is not None:
+                def _on_need_perc(msg: Any) -> None:
+                    with self._state_lock:
+                        self._active_perception_camera = str(getattr(msg, "data", "") or "").strip()
+
+                aux_subs.append(
+                    node.create_subscription(StdStringCls, "/need_perception", _on_need_perc, aux_qos)
+                )
             cam_by_name = {c.name: c for c in self.cameras}
             lid_by_name = {l.name: l for l in self.lidars}
 
@@ -540,6 +701,8 @@ class Ros2StdBridgeCollector(BaseCollector):
 
                 if subs:
                     rclpy.spin_once(node, timeout_sec=0.02)
+                elif aux_subs:
+                    rclpy.spin_once(node, timeout_sec=0.15)
                 else:
                     # Zero active heavy subscriptions -> sleep cleanly until woken or next graph probe
                     self._wake_evt.wait(timeout=0.4)

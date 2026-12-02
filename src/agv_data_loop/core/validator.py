@@ -194,6 +194,50 @@ def validate_episode(episode_dir: Path | str) -> ValidationReport:
         if total_stat != expected_t:
             errors.append(f"alignment_stats[{sname}] sum {total_stat} != {expected_t}")
 
+    # 6b. Validate per-episode calibration snapshot when recorded
+    calib_rel = meta.get("calibration_file")
+    if calib_rel:
+        calib_path = ep_path / str(calib_rel)
+        if not calib_path.is_file():
+            errors.append(f"Missing calibration snapshot {calib_rel}")
+        else:
+            try:
+                calib_obj = json.loads(calib_path.read_text(encoding="utf-8"))
+                if not isinstance(calib_obj, dict) or "cameras" not in calib_obj:
+                    errors.append(f"Invalid calibration snapshot structure in {calib_rel}")
+                else:
+                    details["calibration_cameras"] = sorted(calib_obj["cameras"].keys())
+            except Exception as exc:
+                errors.append(f"Corrupt {calib_rel}: {exc}")
+
+    # 6c. Validate extracted native-resolution keyframes when present
+    kf_meta = meta.get("keyframes") or {}
+    if isinstance(kf_meta, dict):
+        if kf_meta.get("error"):
+            errors.append(f"Keyframe sampler error: {kf_meta['error']}")
+        expected_kf = int(kf_meta.get("images_written", 0) or 0)
+        if expected_kf > 0:
+            kf_index = ep_path / "keyframes" / "index.json"
+            if not kf_index.is_file():
+                errors.append("Missing keyframes/index.json")
+            else:
+                try:
+                    idx_obj = json.loads(kf_index.read_text(encoding="utf-8"))
+                    cams_map = idx_obj.get("cameras") or {}
+                    actual_kf = 0
+                    for _, entries in cams_map.items():
+                        for ent in entries:
+                            rel_f = ent.get("file", "")
+                            if not rel_f or not (ep_path / rel_f).is_file():
+                                errors.append(f"Missing keyframe file {rel_f}")
+                            else:
+                                actual_kf += 1
+                    if actual_kf != expected_kf:
+                        errors.append(f"keyframes count {actual_kf} != metadata {expected_kf}")
+                    details["keyframes_written"] = actual_kf
+                except Exception as exc:
+                    errors.append(f"Corrupt keyframes/index.json: {exc}")
+
     # 7. Validate optional high-rate native streams (data.zarr/raw_streams) when present
     raw_dir = zarr_dir / "raw_streams"
     if raw_dir.exists():

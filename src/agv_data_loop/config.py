@@ -74,7 +74,11 @@ class AlignmentConfig:
     max_episode_seconds: float = 300.0
     flush_every_frames: int = 50
     video_backend: str = "raw_bmp"  # "raw_bmp" | "raw_png" | "auto" | "gstreamer_nvenc" | "opencv" | "ffmpeg" | "builtin_mp4"
-    lidar_dtype: str = "float16"  # "float16" (default training) | "float32" (SLAM mapping)
+    video_width: int = 0            # 0 = use CameraSpec.width; >0 resizes MP4 output (e.g. 960)
+    video_height: int = 0           # 0 = use CameraSpec.height; >0 resizes MP4 output (e.g. 540)
+    keyframe_interval_s: float = 0.0  # >0 extracts native-resolution raw keyframes every N seconds into keyframes/
+    calibration_path: str = ""      # optional path to cotton.yaml / calibration file; auto-discovered if empty
+    lidar_dtype: str = "float16"    # "float16" (default training) | "float32" (SLAM mapping)
     enable_raw_streams: bool = True
 
 
@@ -162,6 +166,10 @@ class AppConfig:
         if norm_ldtype not in ("float16", "float32"):
             raise ValueError(f"Invalid alignment.lidar_dtype: {self.alignment.lidar_dtype!r}")
         self.alignment.lidar_dtype = norm_ldtype
+        if int(self.alignment.video_width) < 0 or int(self.alignment.video_height) < 0:
+            raise ValueError("alignment.video_width and video_height must be >= 0")
+        if float(self.alignment.keyframe_interval_s) < 0.0:
+            raise ValueError("alignment.keyframe_interval_s must be >= 0")
         if self.upload.chunk_size_mb < 1:
             raise ValueError("upload.chunk_size_mb must be >= 1")
         seen_names = set()
