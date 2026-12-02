@@ -192,24 +192,52 @@ def _find_dds_asset(ws: Path, filename: str, base_dir: Optional[Path] = None) ->
     return None
 
 
-def _select_camera_launch_cmd(cfg: AppConfig, install_dir: Path) -> str:
-    """Build `camera_dev` launch command, auto-selecting oldcar YAML when oldcar topics are configured."""
+def _select_camera_launch_cmd(
+    cfg: AppConfig, install_dir: Path, base_dir: Optional[Path] = None
+) -> str:
+    """Build `camera_dev` launch command, ensuring 10Hz 3-cam YAML for both oldcar and newcar."""
     base_cmd = "ros2 launch camera_dev camera_node.launch.py"
     uses_oldcar_topics = cfg.profile_name == "clamp_oldcar" or any(
         c.source == "ros2" and c.topic.startswith(("/front_camera/", "/left_camera/", "/right_camera/"))
         for c in cfg.enabled_cameras()
     )
     if uses_oldcar_topics:
-        oldcar_cfg = (
+        candidates = [
             install_dir
             / "camera_dev"
             / "share"
             / "camera_dev"
             / "config"
             / "camera_dev_params_oldcar_3cam.yaml"
+        ]
+        if base_dir is not None:
+            candidates.append(
+                base_dir.resolve()
+                / "driver_ws"
+                / "src"
+                / "camera_dev"
+                / "config"
+                / "camera_dev_params_oldcar_3cam.yaml"
+            )
+        for cand in candidates:
+            if cand.is_file():
+                return f"{base_cmd} config_file:='{cand}'"
+        return base_cmd
+
+    # When launching camera_dev from an external vehicle workspace (e.g. Zcm_High_Lift_Agv where
+    # camera_dev_params_3cam.yaml is 5Hz), override with our bundled 10Hz config if present.
+    is_bundled_ws = install_dir.resolve().parent.name == "driver_ws"
+    if not is_bundled_ws and base_dir is not None:
+        bundled_newcar_cfg = (
+            base_dir.resolve()
+            / "driver_ws"
+            / "src"
+            / "camera_dev"
+            / "config"
+            / "camera_dev_params_3cam.yaml"
         )
-        if oldcar_cfg.is_file():
-            return f"{base_cmd} config_file:='{oldcar_cfg}'"
+        if bundled_newcar_cfg.is_file():
+            return f"{base_cmd} config_file:='{bundled_newcar_cfg}'"
     return base_cmd
 
 
@@ -360,7 +388,7 @@ class PerceptionLauncher:
                 (
                     "camera_dev",
                     ("camera_dev_node", "camera_node"),
-                    _select_camera_launch_cmd(self.cfg, install_dir),
+                    _select_camera_launch_cmd(self.cfg, install_dir, base_dir=self.base_dir),
                 )
             )
 

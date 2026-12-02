@@ -396,14 +396,149 @@ class TestEpisodeZarrAndVideo(unittest.TestCase):
 
         for prof in ("clamp_oldcar", "clamp_newcar", "demo_sim"):
             pcfg = load_config(prof, apply_runtime_overrides=False)
-            self.assertEqual(pcfg.alignment.video_backend, "raw_bmp")
             for lid in pcfg.lidars:
                 self.assertEqual(lid.max_points, 0)
             if prof in ("clamp_oldcar", "clamp_newcar"):
+                self.assertEqual(pcfg.alignment.video_backend, "auto")
+                self.assertEqual(pcfg.alignment.video_width, 960)
+                self.assertEqual(pcfg.alignment.video_height, 540)
+                self.assertAlmostEqual(pcfg.alignment.keyframe_interval_s, 1.0, places=2)
                 front_lids = [lid for lid in pcfg.lidars if lid.name == "front_lidar"]
                 self.assertEqual(len(front_lids), 1)
                 self.assertTrue(front_lids[0].enabled)
                 self.assertEqual(front_lids[0].topic, "/front_points")
+            else:
+                self.assertEqual(pcfg.alignment.video_backend, "raw_bmp")
+
+    def test_resized_mp4_1080p_keyframes_calibration_and_task_semantics(self) -> None:
+        """Verifies 960x540 MP4 + 1Hz 1080p keyframes + calibration.json + DecisionTask + manual/auto action_cmd."""
+        import json
+        import yaml
+        from agv_data_loop.collectors.perception_launcher import _select_camera_launch_cmd
+        from agv_data_loop.collectors.ros2_std_bridge import format_decision_task_instruction
+
+        proj_root = Path(__file__).resolve().parent.parent
+        cam_3cam_yaml = yaml.safe_load(
+            (proj_root / "driver_ws" / "src" / "camera_dev" / "config" / "camera_dev_params_3cam.yaml").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(int(cam_3cam_yaml["algorothm_hz"]), 10)
+
+        cfg = load_config("clamp_newcar", apply_runtime_overrides=False)
+        cfg.cameras = [cfg.cameras[0]]  # front_cam 1920x1080
+        cfg.lidars = [cfg.lidars[0]]   # front_lidar
+        cfg.alignment.video_backend = "builtin_mp4"
+        cfg.alignment.video_width = 960
+        cfg.alignment.video_height = 540
+        cfg.alignment.keyframe_interval_s = 1.0
+        cfg.upload.auto_upload = False
+
+        # External workspace fallback must inject our bundled 10Hz config_file
+        with tempfile.TemporaryDirectory() as ext_tmp:
+            ext_install = Path(ext_tmp) / "Zcm_High_Lift_Agv" / "install"
+            ext_install.mkdir(parents=True)
+            launch_cmd = _select_camera_launch_cmd(cfg, ext_install, base_dir=proj_root)
+            self.assertIn("camera_dev_params_3cam.yaml", launch_cmd)
+
+        instr = format_decision_task_instruction(
+            {"task_type": "COMBINE_GRASP", "task_orientation": "horizontal", "task_count_mode": [3, 2]}
+        )
+        self.assertIn("横向", instr)
+        self.assertIn("3×2", instr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            episodes_root = Path(tmp) / "episodes"
+            rec = ActiveEpisodeRecorder(
+                cfg,
+                episodes_root,
+                base_dir=proj_root,
+                task_provider=lambda _t: {
+                    "latest_task": {"task_type": "SOURCE_GRASP", "task_count_mode": [3, 1]},
+                    "language_instruction": "从源垛纵向夹取 3×1 棉包",
+                },
+            )
+            stats = {
+                s: {"new": 0, "hold": 0, "skip": 0}
+                for s in ("front_cam", "front_lidar", "chassis", "arm", "action_cmd", "imu", "rtk", "localization")
+            }
+            native_1080p = np.full((1080, 1920, 3), 140, dtype=np.uint8)
+            t0 = 1731750000.0
+            # 12 frames at 10Hz (t = 0.0 .. 1.1s) -> keyframes sampled at frame 0 (0.0s) and frame 10 (1.0s)
+            for k in range(12):
+                ts = t0 + k * 0.1
+                is_auto = k < 6
+                cmd_val = (
+                    AlignedSensorValue(
+                        "new",
+                        ts,
+                        0.0,
+                        np.array([5.0, 0.8, 0.0, 3.0, 1.0, 0.5, 0.0, 0.0, 1.0, 1.05, 0.0, 0.0, 1.0], dtype=np.float32),
+                    )
+                    if is_auto
+                    else AlignedSensorValue("skip", 0.0, 0.0, None)
+                )
+                stats["action_cmd"]["new" if is_auto else "skip"] += 1
+                for key in ("front_cam", "front_lidar", "chassis", "arm", "imu", "rtk", "localization"):
+                    stats[key]["new"] += 1
+                rec.record_aligned_frame(
+                    AlignedFrame(
+                        slot_time=ts,
+                        anchor_source="front_cam",
+                        sensors={
+                            "front_cam": AlignedSensorValue("new", ts, 0.0, native_1080p),
+                            "front_lidar": AlignedSensorValue("new", ts, 0.0, np.ones((16, 4), dtype=np.float32)),
+                            "chassis": AlignedSensorValue(
+                                "new",
+                                ts,
+                                0.0,
+                                {
+                                    "vector": np.array([0.0, 0.8, 0.0, 0.0, 3.0], dtype=np.float32),
+                                    "context": {"drive_mode": 1 if is_auto else 0, "e_stop": 0, "fault": 0},
+                                },
+                            ),
+                            "arm": AlignedSensorValue("new", ts, 0.0, np.zeros((6,), dtype=np.float32)),
+                            "action_cmd": cmd_val,
+                            "imu": AlignedSensorValue("new", ts, 0.0, np.zeros((10,), dtype=np.float32)),
+                            "rtk": AlignedSensorValue("new", ts, 0.0, np.zeros((10,), dtype=np.float32)),
+                            "localization": AlignedSensorValue("new", ts, 0.0, np.zeros((5,), dtype=np.float32)),
+                        },
+                    )
+                )
+
+            res = rec.finalize(stats)
+            self.assertIsNotNone(res)
+            assert res is not None
+            self.assertEqual(res["valid_status"], "VALID", msg=str(res["valid_errors"]))
+            ep_dir = Path(res["local_dir"])
+            meta = json.loads((ep_dir / "metadata.json").read_text(encoding="utf-8"))
+            self.assertEqual(meta["language_instruction"], "从源垛纵向夹取 3×1 棉包")
+            self.assertEqual(meta["video_encoding"]["front_cam"]["width"], 960)
+            self.assertEqual(meta["video_encoding"]["front_cam"]["height"], 540)
+            self.assertEqual(meta["keyframes"]["slots_sampled"], 2)
+            self.assertEqual(meta["keyframes"]["images_written"], 2)
+
+            kf_idx = json.loads((ep_dir / "keyframes" / "index.json").read_text(encoding="utf-8"))
+            self.assertEqual([e["frame_idx"] for e in kf_idx["cameras"]["front_cam"]], [0, 10])
+            self.assertEqual(kf_idx["cameras"]["front_cam"][0]["width"], 1920)
+            self.assertEqual(kf_idx["cameras"]["front_cam"][0]["height"], 1080)
+
+            calib = json.loads((ep_dir / "calibration.json").read_text(encoding="utf-8"))
+            f_cal = calib["cameras"]["front_cam"]
+            self.assertEqual(f_cal["native_intrinsics"]["width"], 1920)
+            self.assertEqual(f_cal["video_intrinsics"]["width"], 960)
+            self.assertAlmostEqual(
+                f_cal["video_intrinsics"]["fx"],
+                f_cal["native_intrinsics"]["fx"] * 0.5,
+                places=4,
+            )
+            self.assertIn("extrinsic_from_front_lidar", f_cal)
+
+            cmd_arr = read_zarr_array(ep_dir / "data.zarr" / "action_cmd")
+            self.assertEqual(cmd_arr.shape, (12, 13))
+            self.assertTrue(np.all(cmd_arr[:6, 12] == 1.0))   # wire_enable == 1 during auto
+            self.assertTrue(np.all(cmd_arr[6:, 12] == 0.0))   # wire_enable == 0 during manual
+            self.assertFalse(np.isnan(cmd_arr).any())
 
 
 if __name__ == "__main__":

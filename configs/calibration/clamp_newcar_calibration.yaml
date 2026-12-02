@@ -1,0 +1,60 @@
+# 新夹抱车 (clamp_newcar) 默认传感器内参、雷达到相机外参及门架连杆参数
+# 运行时若检测到车端实时 cotton.yaml，将自动优先读取实时标定并记录文件哈希
+vehicle_model: "jiabao_new"
+images_undistorted_by_driver: true
+
+ppc_to_vehicle:
+  x: -0.97
+  y: 0.055
+  z: 2.555
+  roll: 0.0007
+  pitch: -0.002
+  yaw: -0.008
+
+cpc4_to_ppc:
+  x: 1.31
+  y: -0.03
+  z: -0.95
+  roll: -0.147138713
+  pitch: -1.502316931
+  yaw: 3.288867558
+
+arm_kinematics:
+  # 对应 cotton_detect.cpp computeArmTransform 动态外参公式
+  arm_angle_change_deg: -11.0
+  arm_height_offset_m: 0.326
+  pitch_rod_scale_mm: 0.1
+  pitch_rod_offset_mm: 524.6
+  link_a_mm: 549.897
+  link_b_mm: 712.891
+  base_angle_deg: 59.0975
+  origin_x_offset_m: 0.24
+  origin_z_base_m: 0.33
+  fork_wheel_offset_mm: 330.0
+  clamp_base_mm: 670.0
+
+extrinsics_lidar_to_camera:
+  front_cam:
+    source_frame: "front_lidar"
+    target_frame: "front_cam"
+    matrix_4x4:
+      - [-0.00656156, 0.999576, -0.028389, 0.0630017]
+      - [-0.929446, -0.0165694, -0.368586, 0.0990068]
+      - [-0.368899, -0.0239674, 0.929161, 0.144791]
+      - [0.0, 0.0, 0.0, 1.0]
+  left_cam:
+    source_frame: "front_lidar"
+    target_frame: "left_cam"
+    matrix_4x4:
+      - [0.0245309, 0.797567, 0.602732, 0.50381]
+      - [-0.915154, 0.260576, -0.307561, 0.123761]
+      - [-0.402358, -0.544049, 0.736287, -0.0383003]
+      - [0.0, 0.0, 0.0, 1.0]
+  right_cam:
+    source_frame: "front_lidar"
+    target_frame: "right_cam"
+    matrix_4x4:
+      - [-0.0487915, 0.706588, -0.705942, -0.494246]
+      - [-0.927616, -0.294118, -0.230274, 0.158812]
+      - [-0.348776, 0.725373, 0.593452, -0.01505]
+      - [0.0, 0.0, 0.0, 1.0]

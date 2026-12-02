@@ -574,9 +574,20 @@ class TestAuditRegressions(unittest.TestCase):
         c_buf = SensorRingBuffer("chassis", "can_chassis", maxlen=200)
         a_buf = SensorRingBuffer("arm", "can_arm", maxlen=200)
         chassis_col = ChassisCanCollector(CanChassisConfig(protocol="jiabao_new"), c_buf, a_buf, enable_socket=False)
-        self.assertEqual(chassis_col.expected_can_ids(), [0x201, 0x202, 0x203, 0x204, 0x215])
+        self.assertEqual(
+            chassis_col.expected_can_ids(),
+            [0x201, 0x202, 0x203, 0x204, 0x215, 0x210, 0x220, 0x230, 0x240],
+        )
         filt = build_can_raw_filters(chassis_col.expected_can_ids())
-        self.assertEqual(len(filt), 5 * 8)
+        self.assertEqual(len(filt), 9 * 8)
+
+        chassis_col_old = ChassisCanCollector(
+            CanChassisConfig(protocol="jiabao_old"), c_buf, a_buf, enable_socket=False
+        )
+        self.assertEqual(
+            chassis_col_old.expected_can_ids(),
+            [0x201, 0x202, 0x203, 0x204, 0x206, 0x209, 0x210, 0x220, 0x221],
+        )
 
         frames = encode_jiabao_frames(protocol="jiabao_new")
         chassis_col.set_recording_active(False)

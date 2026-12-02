@@ -54,6 +54,7 @@ class DataLoopEngine:
         if cfg.can_chassis.enabled:
             self.buffers["chassis"] = SensorRingBuffer("chassis", "can_chassis", maxlen=600)
             self.buffers["arm"] = SensorRingBuffer("arm", "can_arm", maxlen=600)
+            self.buffers["action_cmd"] = SensorRingBuffer("action_cmd", "can_action_cmd", maxlen=600)
 
         if cfg.can_ins.enabled:
             self.buffers["imu"] = SensorRingBuffer("imu", "can_imu", maxlen=600)
@@ -96,6 +97,7 @@ class DataLoopEngine:
                 self.buffers["chassis"],
                 self.buffers["arm"],
                 enable_socket=use_hw_sockets,
+                action_cmd_buffer=self.buffers.get("action_cmd"),
             )
             if use_hw_sockets:
                 self.chassis_collector.set_recording_active(False)
@@ -125,16 +127,26 @@ class DataLoopEngine:
             self.collectors.append(self.sim_collector)
         else:
             raw_image_mode = is_image_sequence_backend(cfg.alignment.video_backend)
+            keep_native_res = (
+                raw_image_mode
+                or float(cfg.alignment.keyframe_interval_s) > 0.0
+                or int(cfg.alignment.video_width) > 0
+                or int(cfg.alignment.video_height) > 0
+            )
             ros_cams = [c for c in cfg.enabled_cameras() if c.source == "ros2"]
             ros_lids = [l for l in cfg.enabled_lidars() if l.source == "ros2"]
             if ros_cams or ros_lids:
+                discovered_ws = [
+                    Path(w["path"]) for w in self.perception_launcher._get_discovered()
+                ]
                 self.ros2_collector = Ros2StdBridgeCollector(
                     ros2_rmw=cfg.ros2_rmw,
                     cameras=ros_cams,
                     lidars=ros_lids,
                     camera_buffers=self.camera_buffers,
                     lidar_buffers=self.lidar_buffers,
-                    preserve_native_resolution=raw_image_mode,
+                    preserve_native_resolution=keep_native_res,
+                    extra_workspaces=discovered_ws,
                 )
                 self.collectors.append(self.ros2_collector)
 
@@ -144,7 +156,7 @@ class DataLoopEngine:
                         cam,
                         self.camera_buffers[cam.name],
                         record_max_hz=max(12.0, cfg.alignment.rate_hz * 1.5),
-                        preserve_native_resolution=raw_image_mode,
+                        preserve_native_resolution=keep_native_res,
                     )
                     vcol.set_recording_active(False)
                     self.v4l2_collectors[cam.name] = vcol
@@ -175,6 +187,14 @@ class DataLoopEngine:
             )
             self.aligner.register_sensor(
                 "arm", self.buffers["arm"], self.cfg.can_chassis.tolerance_ms, allow_hold=True
+            )
+        if "action_cmd" in self.buffers:
+            self.aligner.register_sensor(
+                "action_cmd",
+                self.buffers["action_cmd"],
+                self.cfg.can_chassis.tolerance_ms,
+                allow_hold=True,
+                max_hold_s=0.35,
             )
         if "imu" in self.buffers:
             self.aligner.register_sensor(
@@ -259,9 +279,16 @@ class DataLoopEngine:
     def _state_buffers_map(self) -> Dict[str, SensorRingBuffer]:
         return {
             name: self.buffers[name]
-            for name in ("chassis", "arm", "imu", "rtk", "localization")
+            for name in ("chassis", "arm", "action_cmd", "imu", "rtk", "localization")
             if name in self.buffers
         }
+
+    def _task_provider(self):
+        if self.sim_collector is not None:
+            return self.sim_collector.get_task_snapshot
+        if self.ros2_collector is not None:
+            return self.ros2_collector.get_task_snapshot
+        return None
 
     def is_recording(self) -> bool:
         with self._rec_lock:
@@ -314,6 +341,8 @@ class DataLoopEngine:
                 operator_note=note,
                 tags=clean_tags,
                 state_buffers=self._state_buffers_map(),
+                base_dir=self.base_dir,
+                task_provider=self._task_provider(),
             )
             self._active_recorder = rec
             return {
@@ -400,6 +429,8 @@ class DataLoopEngine:
                         tags=old_rec.tags,
                         state_buffers=self._state_buffers_map(),
                         initial_raw_cursors=dict(old_rec._raw_cursors),
+                        base_dir=self.base_dir,
+                        task_provider=self._task_provider(),
                     )
                     self._finalize_queue.put((old_rec, old_stats, None, []))
 
@@ -918,6 +949,13 @@ class DataLoopEngine:
                         sh["online"] = True
                         sh["standby"] = True
                         sh["summary"] = {"mode": "节能待命", "topic": topic_map[sname]}
+        chassis_online = any(s["name"] == "chassis" and s["online"] for s in sensors_health)
+        for sh in sensors_health:
+            if sh["name"] == "action_cmd" and not sh["online"] and chassis_online:
+                sh["online"] = True
+                sh["standby"] = True
+                sh["summary"] = {"mode": "纯手动/待命", "wire_enable": 0}
+
         diagnostics = self._build_diagnostics(sensors_health)
         readiness = self._build_readiness_summary(sensors_health)
 

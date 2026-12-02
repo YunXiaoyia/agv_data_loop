@@ -111,7 +111,10 @@ alignment:
   takeover_window_seconds: 3.0
   max_episode_seconds: 300.0
   flush_every_frames: 50
-  video_backend: "raw_bmp"
+  video_backend: "auto"         # 优先 Jetson NVENC 硬件 H.264 MP4，自动回退 OpenCV/FFmpeg/内置MP4
+  video_width: 960              # VLA 训练视频缩放至 960x540 落盘（单包大幅瘦身）
+  video_height: 540
+  keyframe_interval_s: 1.0      # 每 1.0s 抽取 1920x1080 原画关键帧存 keyframes/ 供棉包小模型标注
   lidar_dtype: "float16"        # 日常训练默认 float16 省空间；界面点【建图采集】一键切为 float32
 
 storage:

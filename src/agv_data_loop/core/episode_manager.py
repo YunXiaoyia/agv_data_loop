@@ -9,7 +9,7 @@ import shutil
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 import numpy as np
 
@@ -17,11 +17,13 @@ from ..catalog.sqlite_store import normalize_tags
 from ..config import AppConfig
 from ..uploader.base import compute_dir_size
 from .aligner import AlignedFrame
+from .calibration_snapshot import build_calibration_snapshot
 from .context_tracker import DrivingContextTracker
 from .ring_buffer import SensorRingBuffer
 from .validator import ValidationReport, validate_episode
 from .video_writer import (
     AsyncCameraVideoWriter,
+    AsyncKeyframeSampler,
     AsyncRawImageSequenceWriter,
     image_sequence_format_for_backend,
     is_image_sequence_backend,
@@ -31,12 +33,13 @@ from .zarr_writer import EpisodeZarrWriter
 
 SCHEMA_UNITS = {
     "timestamps": "unix_epoch_seconds (float64)",
-    "chassis": "[steering_deg, speed_mps, throttle_pct, brake_mpa, gear]",
-    "arm": "[fork_height_m, pitch_deg, clamp_width_m, lateral_shift_m, left_travel_m, right_travel_m]",
+    "chassis": "[steering_deg, speed_mps(signed:R<0,D>=0), throttle_pct, brake_mpa, gear(0=P,1=R,2=N,3=D)]",
+    "arm": "[fork_height_m, pitch_raw, clamp_width_m, lateral_shift_m, left_travel_m, right_travel_m]",
+    "action_cmd": "[target_steering_deg, target_speed_mps(signed), target_brake_mpa, target_gear, fork_mode, target_fork_height_m, tilt_mode, target_tilt_raw, clamp_mode, target_clamp_width_m, lateral_mode, target_lateral_m, wire_enable]",
     "imu": "[wx_rad_s, wy_rad_s, wz_rad_s, ax_mps2, ay_mps2, az_mps2, roll_deg, pitch_deg, heading_deg, ins_status]",
     "rtk": "[lat_deg, lon_deg, alt_m, vel_e_mps, vel_n_mps, vel_u_mps, std_e_m, std_n_m, sats_used, gnss_status]",
     "localization": "[map_x_m, map_y_m, map_z_m, yaw_deg, speed_mps]",
-    "lidars": "CSR variable-length [x_m, y_m, z_m, intensity] float32",
+    "lidars": "CSR variable-length [x_m, y_m, z_m, intensity] float16/float32",
     "raw_streams": "native-rate CAN/INS streams (timestamps float64 + data float32 + chassis context int8)",
 }
 
@@ -54,12 +57,16 @@ class ActiveEpisodeRecorder:
         tags: Optional[Sequence[str]] = None,
         state_buffers: Optional[Dict[str, SensorRingBuffer]] = None,
         initial_raw_cursors: Optional[Dict[str, int]] = None,
+        base_dir: Optional[Path] = None,
+        task_provider: Optional[Callable[[Optional[float]], Dict[str, Any]]] = None,
     ) -> None:
         ActiveEpisodeRecorder._seq_counter += 1
         now = time.time()
         dt_str = datetime.datetime.fromtimestamp(now).strftime("%Y%m%d_%H%M%S")
         self.episode_id = f"{cfg.vehicle_id}_{dt_str}_{ActiveEpisodeRecorder._seq_counter:03d}"
         self.cfg = cfg
+        self.base_dir = base_dir
+        self.task_provider = task_provider
         self.lidar_dtype = str(cfg.alignment.lidar_dtype or "float16").strip().lower()
         self.operator_note = str(operator_note or "").strip()[:120]
         self.tags = normalize_tags(tags)
@@ -75,9 +82,16 @@ class ActiveEpisodeRecorder:
             shutil.rmtree(self.staging_dir, ignore_errors=True)
         self.staging_dir.mkdir(parents=True, exist_ok=True)
 
+        # Snapshot sensor & kinematic calibration at episode start
+        self.calibration_snapshot = build_calibration_snapshot(cfg, base_dir=self.base_dir)
+        (self.staging_dir / "calibration.json").write_text(
+            json.dumps(self.calibration_snapshot, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
         self.enabled_states: List[str] = []
         if cfg.can_chassis.enabled:
-            self.enabled_states.extend(["chassis", "arm"])
+            self.enabled_states.extend(["chassis", "arm", "action_cmd"])
         if cfg.can_ins.enabled:
             self.enabled_states.extend(["imu", "rtk"])
             if cfg.can_ins.compute_localization:
@@ -129,13 +143,21 @@ class ActiveEpisodeRecorder:
                     rel_dir=f"images/{cam.name}",
                 )
             else:
+                vid_w = int(cfg.alignment.video_width) if int(cfg.alignment.video_width) > 0 else cam.width
+                vid_h = int(cfg.alignment.video_height) if int(cfg.alignment.video_height) > 0 else cam.height
                 self.video_writers[cam.name] = AsyncCameraVideoWriter(
                     output_path=self.staging_dir / "videos" / f"{cam.name}.mp4",
-                    width=cam.width,
-                    height=cam.height,
+                    width=vid_w,
+                    height=vid_h,
                     fps=cfg.alignment.rate_hz,
                     preferred_backend=cfg.alignment.video_backend,
                 )
+
+        kf_interval = 0.0 if use_raw_images else float(cfg.alignment.keyframe_interval_s)
+        self.keyframe_sampler = AsyncKeyframeSampler(
+            keyframes_root=self.staging_dir / "keyframes",
+            interval_s=kf_interval,
+        )
 
     @property
     def num_frames(self) -> int:
@@ -201,6 +223,16 @@ class ActiveEpisodeRecorder:
                 s_item = frame.sensors.get(sname)
                 state_vecs[sname] = s_item.data if s_item is not None else None
 
+        if "action_cmd" in self.enabled_states:
+            cmd_item = frame.sensors.get("action_cmd")
+            if cmd_item is not None and cmd_item.data is not None:
+                state_vecs["action_cmd"] = cmd_item.data
+            else:
+                # Pure manual driving or idle controller -> finite zero vector with wire_enable=0.0
+                state_vecs["action_cmd"] = np.zeros(
+                    (EpisodeZarrWriter.STATE_DIMS["action_cmd"],), dtype=np.float32
+                )
+
         self.context_tracker.step(
             timestamp=frame.slot_time,
             drive_mode=drive_mode,
@@ -213,6 +245,7 @@ class ActiveEpisodeRecorder:
             l_item = frame.sensors.get(lid.name)
             lidar_clouds[lid.name] = l_item.data if l_item is not None else None
 
+        frame_idx = self.zarr_writer.num_frames
         self.drain_raw_streams()
         self.zarr_writer.append_frame(
             timestamp=frame.slot_time,
@@ -221,10 +254,16 @@ class ActiveEpisodeRecorder:
         )
 
         # Submit every camera frame (None -> black placeholder frame to maintain exact T lockstep)
+        native_new_frames: Dict[str, np.ndarray] = {}
         for cam in self.enabled_cameras:
             v_item = frame.sensors.get(cam.name)
             rgb = v_item.data if v_item is not None else None
             self.video_writers[cam.name].submit_frame(rgb)
+            if v_item is not None and v_item.status == "new" and rgb is not None:
+                native_new_frames[cam.name] = rgb
+
+        if native_new_frames:
+            self.keyframe_sampler.maybe_submit_slot(frame_idx, frame.slot_time, native_new_frames)
 
     def finalize(self, alignment_stats: Dict[str, Dict[str, int]]) -> Optional[Dict[str, Any]]:
         """Flush writers, relocate MP4 moov atoms, write metadata.json, rename, and validate."""
@@ -233,6 +272,7 @@ class ActiveEpisodeRecorder:
         if total_frames == 0:
             for vw in self.video_writers.values():
                 vw.close()
+            self.keyframe_sampler.close()
             self.zarr_writer.close()
             shutil.rmtree(self.staging_dir, ignore_errors=True)
             return None
@@ -240,6 +280,7 @@ class ActiveEpisodeRecorder:
         video_reports: Dict[str, Any] = {}
         for cam_name, vw in self.video_writers.items():
             video_reports[cam_name] = vw.close()
+        keyframe_report = self.keyframe_sampler.close()
 
         ctx_arrays = self.context_tracker.export_arrays()
         self.zarr_writer.close(context_arrays=ctx_arrays)
@@ -249,6 +290,14 @@ class ActiveEpisodeRecorder:
         start_t = float(self.first_slot_time or self.created_at)
         end_t = float(self.last_slot_time or time.time())
         duration = round(max(0.0, end_t - start_t), 4)
+
+        task_context: Dict[str, Any] = {}
+        if self.task_provider is not None:
+            try:
+                task_context = self.task_provider(start_t) or {}
+            except Exception:
+                task_context = {}
+        language_instruction = str(task_context.get("language_instruction") or self.operator_note or "")
 
         units_meta = dict(SCHEMA_UNITS)
         units_meta["lidars"] = f"CSR variable-length [x_m, y_m, z_m, intensity] {self.lidar_dtype}"
@@ -265,15 +314,19 @@ class ActiveEpisodeRecorder:
             "rate_hz": self.cfg.alignment.rate_hz,
             "lidar_dtype": self.lidar_dtype,
             "operator_note": self.operator_note,
+            "language_instruction": language_instruction,
             "tags": self.tags,
+            "calibration_file": "calibration.json",
             "enabled_states": self.enabled_states,
             "enabled_cameras": [c.name for c in self.enabled_cameras],
             "enabled_lidars": [l.name for l in self.enabled_lidars],
             "units": units_meta,
             "context": ctx_summary,
+            "task_context": task_context,
             "alignment_stats": alignment_stats,
             "raw_stream_counts": raw_counts,
             "video_encoding": video_reports,
+            "keyframes": keyframe_report,
         }
 
         meta_path = self.staging_dir / "metadata.json"
