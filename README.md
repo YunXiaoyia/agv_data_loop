@@ -98,13 +98,17 @@ agv_data_loop/
 
 | CAN ID | 适用车型 | 字节位 (Little-Endian) | 原始物理含义与换算公式 | 写入目标字段 |
 | :--- | :--- | :--- | :--- | :--- |
-| **`0x201`** | 新车 & 旧车 | `Byte0 [1:0]`<br>`Byte0 [3:2]`<br>`Byte0 [5:4]`<br>`Byte1..2` (`int16`)<br>`Byte4..5` (`uint16`) | `drive_mode`: `0`=手动, `1`=自动, `2`=遥控<br>`gear`: 挡位枚举<br>`e_stop`: 非 0 表示急停触发<br>`steering_deg = raw * 0.01` (°)<br>`speed_mps = raw * 0.001` (m/s) | `context/drive_mode`<br>`chassis[4]`<br>`context/e_stop`<br>`chassis[0]`<br>`chassis[1]` |
+| **`0x201`** | 新车 & 旧车 | `Byte0 [1:0]`<br>`Byte0 [3:2]`<br>`Byte0 [5:4]`<br>`Byte1..2` (`int16`)<br>`Byte4..5` (`uint16`) | `drive_mode`: `0`=手动, `1`=自动, `2`=遥控<br>`gear`: `0`=P, `1`=R(倒挡), `2`=N, `3`=D(前进)<br>`e_stop`: 非 0 表示急停触发<br>`steering_deg = raw * 0.01` (°)<br>`speed_mps = (-1 if gear==1 else +1) * raw * 0.001` (带符号 m/s) | `context/drive_mode`<br>`chassis[4]`<br>`context/e_stop`<br>`chassis[0]`<br>`chassis[1]` |
 | **`0x202`** | 新车 & 旧车 | `Byte0..3` (`4×int8`)<br>`Byte4..7` (`int32`) | 任一非 0 则 `fault = 1`<br>`mileage_km = raw * 0.1` (km, 供界面监控) | `context/fault`<br>UI 实时状态 |
 | **`0x203`** | 新车 & 旧车 | `Byte0..1` (`uint16`)<br>`Byte6` (`uint8`) | `brake_mpa = raw * 0.05` (MPa)<br>`soc_pct = float(Byte6)` (%) | `chassis[3]`<br>UI 实时电量 |
-| **`0x204`** | 新车 & 旧车 | `Byte1..4` (`int32`)<br>`Byte5..6` (`int16`) | `fork_height_m = (raw_mm - 330.0) * 0.001` (m，减前轮半半径 330mm)<br>`pitch_deg = float(raw)` (°) | `arm[0]`<br>`arm[1]` |
-| **`0x215`** | **仅新车** (`jiabao_new`) | `Byte0..1` (`uint16`)<br>`Byte2..3` (`uint16`) | `left_travel_m = left_mm * 0.001` (m)<br>`right_travel_m = right_mm * 0.001` (m)<br>`clamp_width_m = (left_mm + right_mm + 670.0) * 0.001` (m) | `arm[4]`<br>`arm[5]`<br>`arm[2]` |
+| **`0x204`** | 新车 & 旧车 | `Byte1..4` (`int32`)<br>`Byte5..6` (`int16`) | `fork_height_m = (raw_mm - 330.0) * 0.001` (m，减前轮半半径 330mm)<br>`pitch_raw = float(raw)` (俯仰油缸传感器原始值) | `arm[0]`<br>`arm[1]` |
+| **`0x215`** | **仅新车** (`jiabao_new`) | `Byte0..1` (`uint16`)<br>`Byte2..3` (`uint16`) | `left_travel_m = left_mm * 0.001` (m)<br>`right_travel_m = right_mm * 0.001` (m)<br>`clamp_width_m = (left_mm + right_mm + 670.0) * 0.001` (m)<br>`lateral_shift_m = 0.5 * (right_travel_m - left_travel_m)` (m) | `arm[4]`<br>`arm[5]`<br>`arm[2]`<br>`arm[3]` |
 | **`0x206`** | **仅旧车** (`jiabao_old`) | `Byte0..1` (`int16`)<br>`Byte2..3` (`int16`) | `clamp_width_m = (raw_mm + 610.0) * 0.001` (m)<br>`lateral_shift_m = lat_mm * 0.001` (m) | `arm[2]`<br>`arm[3]` |
 | **`0x209`** | **仅旧车** (`jiabao_old`) | `Byte0..1` (`uint16`)<br>`Byte2..3` (`uint16`) | `left_travel_m = left_mm * 0.001` (m)<br>`right_travel_m = right_mm * 0.001` (m) | `arm[4]`<br>`arm[5]` |
+| **`0x210`** | 新车 & 旧车（控制指令） | `Byte0 [5]`, `[7:6]`<br>`Byte1..2` (`uint16`)<br>`Byte4..5` (`int16`)<br>`Byte6` (旧车制动) | `wire_enable`, `target_gear` (`0=P,1=R,2=N,3=D`)<br>`target_speed_mps` (R 挡取负)<br>`target_steering_deg = raw * 0.01`<br>`target_brake_mpa` (旧车 `(Byte6>>1)*0.1`) | `action_cmd[12]`, `[3]`<br>`action_cmd[1]`<br>`action_cmd[0]`<br>`action_cmd[2]` |
+| **`0x220`** | 新车 & 旧车（控制指令） | `Byte0`, `Byte1..2` (`int16`)<br>`Byte3`, `Byte4..5` (`uint16`) | `fork_mode`, `target_fork_height_m = (raw - 330)*0.001`<br>`tilt_mode`, `target_tilt_raw` | `action_cmd[4..7]` |
+| **`0x230` / `0x240`** | **仅新车**（控制指令） | `0x230`: `Byte0`, `Byte1..2` (`int16`)<br>`0x240`: `Byte3`, `Byte4..5` (`int16`) | `lateral_mode`, `target_lateral_m = raw * 0.001` (**右传感器目标行程**)<br>`clamp_mode`, `target_clamp_width_m = (raw + 670)*0.001` | `action_cmd[10..11]`<br>`action_cmd[8..9]` |
+| **`0x221`** | **仅旧车**（控制指令） | `Byte0`, `Byte1..2` (`int16`), `Byte3..4` (`int16`) | `clamp_mode`, `target_clamp_width_m = (raw + 610)*0.001`, `target_lateral_m = raw * 0.001` | `action_cmd[8..11]` |
 
 > **扩展其他车型底盘**：在 YAML 中设置 `protocol: "dbc"` 并指定 `dbc_path: "path/to/vehicle.dbc"`，内置的 `DbcRuleSet` 支持解析标准 Intel (`@1`) / Motorola (`@0`) 有符号与无符号信号（自动识别 11 位标准帧与 `0x80000000` 29 位扩展帧）。
 
@@ -183,36 +187,41 @@ VLA 与强化学习最有价值的数据往往集中在**人工接管前后数�
 
 ```text
 <vehicle_id>_<YYYYMMDD_HHMMSS>_<seq>/
-├── metadata.json                 # Episode 元数据、各模态启用清单、对齐统计、驾驶分段与事件列表
+├── metadata.json                 # Episode 元数据、language_instruction、task_context、对齐统计与事件列表
+├── calibration.json              # 当包标定快照（原生 1080p 内参 + 960x540 缩放内参、雷达到相机外参、门架连杆参数）
 ├── videos/
-│   ├── front_cam.mp4             # H.264 / PNG-in-MP4，恰好 T 帧 @ 10fps，已执行 moov 前置 (faststart)
+│   ├── front_cam.mp4             # 默认 960x540 MP4 (Jetson 优先 NVENC 硬编)，恰好 T 帧 @ 10fps (faststart)
 │   ├── left_cam.mp4              # 恰好 T 帧，第 t 帧严格对应 timestamps[t]
 │   └── right_cam.mp4             # 恰好 T 帧
-└── data.zarr/                    # 标准 Zarr v2 DirectoryStore (zlib level=1 压缩)
-    ├── timestamps                # [T]     float64  对齐帧 Unix 时间戳（秒，严格递增）
-    ├── chassis                   # [T, 5]  float32  底盘执行反馈
-    ├── arm                       # [T, 6]  float32  货叉与夹抱臂执行反馈
-    ├── imu                       # [T, 10] float32  车体系角速度/加速度/姿态角
-    ├── rtk                       # [T, 10] float32  GNSS 经纬高/速度/标准差/星数
-    ├── localization              # [T, 5]  float32  厂区 Map 系定位位姿与速度
+├── keyframes/                    # 默认每 1.0s 抽取 1920x1080 原画关键帧，供棉包分割等小模型标注训练
+│   ├── index.json                # 记录每张关键帧对应的对齐帧下标 frame_idx 与精确时间戳
+│   └── front_cam/frame_000000.jpg
+└── data.zarr/                    # 标准 Zarr v2 DirectoryStore
+    ├── timestamps                # [T]      float64  对齐帧 Unix 时间戳（秒，严格递增）
+    ├── chassis                   # [T, 5]   float32  底盘执行反馈（倒挡 speed_mps 带负号）
+    ├── arm                       # [T, 6]   float32  货叉与夹抱臂执行反馈（含中心横移偏心量 lateral_shift_m）
+    ├── action_cmd                # [T, 13]  float32  上位机线控指令（纯手动时全零且 wire_enable=0）
+    ├── imu                       # [T, 10]  float32  车体系角速度/加速度/姿态角
+    ├── rtk                       # [T, 10]  float32  GNSS 经纬高/速度/标准差/星数
+    ├── localization              # [T, 5]   float32  厂区 Map 系定位位姿与速度
     ├── context/
-    │   ├── drive_mode            # [T]     int8     -1:未知, 0:手动, 1:自动, 2:遥控
-    │   ├── e_stop                # [T]     int8     0:正常, 1:急停按下
-    │   ├── fault                 # [T]     int8     0:正常, 1:底盘故障码非零
-    │   ├── takeover_flag         # [T]     int8     1:处于自动切手动接管前后 ±W 窗口内
-    │   └── manual_mark           # [T]     int8     1:处于人工重点打标前后 ±W 窗口内
-    └── lidars/                   # 目录名与 profile 中启用的雷达名一致 (新车 main_lidar / 老车 front_lidar 等)
-        ├── main_lidar/
-        │   ├── lidar_data        # [N_sum, 4] float32  全集点云拼接 [x_m, y_m, z_m, intensity]
-        │   └── lidar_len         # [T]        int32    每帧点云数量 N_t (sum(lidar_len) == N_sum)
-        ├── left_lidar/  { lidar_data, lidar_len }
-        └── right_lidar/ { lidar_data, lidar_len }
-    └── raw_streams/              # 【第2层：原生高频无损层】保留 100~210Hz 全量 CAN/惯导样本 (默认开启)
-        ├── chassis/              # ~155Hz 底盘全量: timestamps [N_c], data [N_c, 5], context [N_c, 3]
-        ├── arm/                  # ~210Hz 属具全量: timestamps [N_a], data [N_a, 6]
-        ├── imu/                  # ~100Hz 惯导全量: timestamps [N_i], data [N_i, 10] (支持点云运动去畸变)
+    │   ├── drive_mode            # [T]      int8     -1:未知, 0:手动, 1:自动, 2:遥控
+    │   ├── e_stop                # [T]      int8     0:正常, 1:急停按下
+    │   ├── fault                 # [T]      int8     0:正常, 1:底盘故障码非零
+    │   ├── takeover_flag         # [T]      int8     1:处于自动切手动接管前后 ±W 窗口内
+    │   └── manual_mark           # [T]      int8     1:处于人工重点打标前后 ±W 窗口内
+    ├── lidars/                   # 目录名与 profile 中启用的雷达名一致
+    │   ├── front_lidar/
+    │   │   ├── lidar_data        # [N_sum, 4] float16 (常规默认) / float32 (右上角开启【建图采集】时)
+    │   │   └── lidar_len         # [T]        int32    每帧点云数量 N_t (sum(lidar_len) == N_sum)
+    │   └── ...
+    └── raw_streams/              # 【第2层：原生高频无损层】保留 50~210Hz 全量 CAN/惯导样本 (默认开启)
+        ├── chassis/              # 底盘全量: timestamps [N_c], data [N_c, 5], context [N_c, 3]
+        ├── arm/                  # 属具全量: timestamps [N_a], data [N_a, 6]
+        ├── action_cmd/           # ~50Hz 线控指令全量: timestamps [N_u], data [N_u, 13]
+        ├── imu/                  # ~100Hz 惯导全量: timestamps [N_i], data [N_i, 10]
         ├── rtk/                  # ~100Hz 卫导全量: timestamps [N_r], data [N_r, 10]
-        └── localization/         # ~100Hz 定位全量: timestamps [N_l], data [N_l, 5] (有固定解时非空)
+        └── localization/         # ~100Hz 定位全量: timestamps [N_l], data [N_l, 5]
 ```
 
 ### 5.1 数值向量逐列定义表
@@ -221,20 +230,33 @@ VLA 与强化学习最有价值的数据往往集中在**人工接管前后数�
 | 列下标 | 字段名 | 单位 | 说明 |
 | :---: | :--- | :---: | :--- |
 | `0` | `steering_deg` | `deg` | 转向轮反馈转角（度） |
-| `1` | `speed_mps` | `m/s` | 底盘反馈纵向车速 |
+| `1` | `speed_mps` | `m/s` | 底盘反馈纵向车速（**带符号**：`gear == 1` 倒挡为负，前进为正） |
 | `2` | `throttle_pct` | `%` | 油门开度（协议未回传时为 `0.0`） |
 | `3` | `brake_mpa` | `MPa` | 制动管路压力 |
-| `4` | `gear` | `enum` | 挡位反馈（浮点存储整型枚举） |
+| `4` | `gear` | `enum` | 实车挡位枚举：`0=P, 1=R(倒挡), 2=N, 3=D(前进)` |
 
 #### (2) `arm` — `[T, 6] float32`
 | 列下标 | 字段名 | 单位 | 说明 |
 | :---: | :--- | :---: | :--- |
 | `0` | `fork_height_m` | `m` | 货叉离地基准高度（已扣除 330mm 轮半径补偿） |
-| `1` | `pitch_deg` | `deg` | 门架/属具俯仰角 |
+| `1` | `pitch_raw` | `raw` | 门架俯仰油缸位移传感器原始值（配合 `calibration.json` 中 `arm_kinematics` 解算动态倾角） |
 | `2` | `clamp_width_m` | `m` | 夹抱臂当前总开度（已含基础宽度 670mm / 610mm） |
-| `3` | `lateral_shift_m` | `m` | 侧移总位移（新车无独立侧移帧时为 `0.0`） |
-| `4` | `left_travel_m` | `m` | 左夹臂行程 |
-| `5` | `right_travel_m` | `m` | 右夹臂行程 |
+| `3` | `lateral_shift_m` | `m` | 夹具几何中心横移偏心量（新车由 `0.5 * (right_travel_m - left_travel_m)` 算出，旧车由 `0x206` 直接上报） |
+| `4` | `left_travel_m` | `m` | 左夹臂位移传感器行程 |
+| `5` | `right_travel_m` | `m` | 右夹臂位移传感器行程 |
+
+#### (3) `action_cmd` — `[T, 13] float32`
+| 列下标 | 字段名 | 单位 | 说明 |
+| :---: | :--- | :---: | :--- |
+| `0` | `target_steering_deg` | `deg` | 线控下发目标转角 |
+| `1` | `target_speed_mps` | `m/s` | 线控下发目标车速（`target_gear == 1` 倒挡为负） |
+| `2` | `target_brake_mpa` | `MPa` | 旧车 `0x210` Byte6 主动制动行程换算压力（新车为 `0.0`） |
+| `3` | `target_gear` | `enum` | 目标挡位：`0=P, 1=R, 2=N, 3=D` |
+| `4..5` | `fork_mode, target_fork_height_m` | `enum, m` | 货叉升降控制模式（`0` 不控 / `1` 空叉 / `2` 抬货 / `3` 放货）与目标高度 |
+| `6..7` | `tilt_mode, target_tilt_raw` | `enum, raw` | 俯仰控制模式与目标传感器值 |
+| `8..9` | `clamp_mode, target_clamp_width_m` | `enum, m` | 夹抱模式与目标总夹宽（已加回 670mm / 610mm 基础开度） |
+| `10..11` | `lateral_mode, target_lateral_m` | `enum, m` | 横移模式与目标值（**注：新车 `0x230` 底层定义为右侧传感器目标行程 `right_travel_m`**） |
+| `12` | `wire_enable` | `0 / 1` | `1.0` 表示当前帧存在有效上位机线控报文；纯人工拨杆采集或线控离线时为 `0.0` |
 
 #### (3) `imu` — `[T, 10] float32`（车体前左上 FLU 坐标系）
 | 列下标 | 字段名 | 单位 | 说明 |
@@ -302,6 +324,23 @@ PYTHONPATH=tools/agv_data_loop/src python3 tools/agv_data_loop/scripts/export_to
 PYTHONPATH=tools/agv_data_loop/src python3 tools/agv_data_loop/scripts/export_to_pcd.py \
   <episode_dir> --lidar front_lidar --frames all --format ascii --out-dir ./pcd_out
 ```
+
+### 5.4 5 维 VLA 门架独立横移关节 (`PrismaticJoint`) 与实车对齐注意事项
+
+实车夹抱属具并没有单独增设一根独立的横移导轨传感器，而是通过左右两根夹臂液压缸一伸一缩联动实现横移。在仿真中为门架添加独立 `PrismaticJoint` 训练 5 维 VLA（`[speed, steer, fork_height, clamp_width, lateral_shift]`）并与实车数采/部署对齐时，需注意以下两点：
+
+1. **统一用「中心偏心量 $\Delta y$」作为 VLA 的第 5 维，上车下发时做一行线性换算**
+   - 仿真里门架横移关节自然定义为中心偏移 $\Delta y \in [-0.15, +0.15]\text{ m}$，这与数采 `data.zarr/arm[:, 3]`（`lateral_shift_m`）的物理定义一致。
+   - 但**新车 CAN `0x230`**（对应 `/fork_control.lateral_position`，见主工程 `ForkControl.msg` 与 `planning_manager_node.cpp`）底层接收的是 **「右侧位移传感器目标行程 `right_travel`」**，而非中心偏移 $\Delta y$。
+   - 二者之间的换算公式严格线性可逆：
+     $$\text{target\_right\_travel\_m} = \frac{\text{left\_travel\_m} + \text{right\_travel\_m}}{2} + \Delta y$$
+   - **离线提取训练标签时**：
+     - 人工示范段（`action_cmd[t, 12] == 0`）：直接取未来帧 `arm[t + k, 3]`（`lateral_shift_m`）作为第 5 维动作标签；
+     - 自动线控段（`action_cmd[t, 12] == 1`）：若横移激活（`action_cmd[t, 10] != 0`），用 `action_cmd[t, 11] - 0.5 * (arm[t, 4] + arm[t, 5])` 即可还原为中心偏心目标 $\Delta y$；未激活时取当前 `arm[t, 3]`。
+   - **模型上实车推理部署时**：将 VLA 输出的第 5 维 $\Delta y$ 代入上式换算为 `right_travel_mm`（毫米）下发给 `/fork_control`（或直接写 `0x230`），即可与仿真中的独立横移关节一一对应。
+
+2. **仿真横移关节限位建议按“抱单包工况”设为 `±0.15 m`（或 `±0.20 m`）**
+   - 实车受单侧传感器行程 `0 ~ 790 mm` 物理约束：当竖抱 `1.40 m` 宽棉包时，`L + R ≈ 1400 - 670 = 730 mm`（居中时 `L ≈ R ≈ 365 mm`），物理最大可横移余量约为 `±365 mm`；只有在空叉完全缩死到底（`L = R = 0`）时才无法横移。窄缝插包作业全程抱着棉包，将仿真 `PrismaticJoint` 限位在 `±0.15 m`（或 `±0.20 m`）完全处于实车液压行程安全区内。
 
 ---
 
