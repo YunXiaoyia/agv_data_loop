@@ -97,6 +97,22 @@ def read_episode_summary(episode_dir: Path, sample_frame: int = 0) -> Dict[str, 
             }
         out["raw_streams"] = raw_info
 
+    raw_can_root = zarr_dir / "raw_can"
+    if raw_can_root.is_dir():
+        rc_info: Dict[str, Any] = {}
+        for cdir in sorted(raw_can_root.iterdir()):
+            if not cdir.is_dir() or cdir.name.startswith("."):
+                continue
+            cts = read_zarr_array(cdir / "timestamps")
+            cids = read_zarr_array(cdir / "can_id")
+            uniq = sorted({int(x) for x in cids.tolist()}) if len(cids) else []
+            rc_info[cdir.name] = {
+                "count": int(len(cts)),
+                "duration_s": round(float(cts[-1] - cts[0]), 3) if len(cts) >= 2 else 0.0,
+                "unique_ids": [f"0x{cid:03X}" for cid in uniq],
+            }
+        out["raw_can"] = rc_info
+
     return out
 
 

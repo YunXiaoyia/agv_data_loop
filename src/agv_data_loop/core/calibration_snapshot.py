@@ -42,9 +42,11 @@ def _discover_live_cotton_yaml(cfg: AppConfig, root: Path) -> Optional[Path]:
         if not ws.is_absolute():
             ws = (root / ws).resolve()
         candidates.append(ws / "src" / "perception" / "cotton_bale_detect" / "config" / "cotton.yaml")
+        candidates.append(ws / "src" / "perception" / "obstacle_detect" / "config" / "perception.yaml")
 
     # Sibling workspace fallback on development/vehicle hosts
     candidates.append(root.parent / "Zcm_High_Lift_Agv" / "src" / "perception" / "cotton_bale_detect" / "config" / "cotton.yaml")
+    candidates.append(root.parent / "Zcm_Flip_Agv" / "src" / "perception" / "obstacle_detect" / "config" / "perception.yaml")
     for cand in candidates:
         try:
             if cand.is_file():
@@ -191,13 +193,14 @@ def build_calibration_snapshot(cfg: AppConfig, base_dir: Optional[Path] = None) 
         "captured_at": round(time.time(), 3),
         "vehicle_id": cfg.vehicle_id,
         "profile_name": cfg.profile_name,
+        "record_mode": cfg.alignment.record_mode,
         "chassis_protocol": cfg.can_chassis.protocol,
         "source_files": source_files,
         "cameras": cameras_calib,
         "lidar_rig": {
             "ppc_to_vehicle": ppc_to_vehicle,
             "cpc4_to_ppc": cpc4_to_ppc,
-            "enabled_lidars": [{"name": l.name, "topic": l.topic} for l in cfg.enabled_lidars()],
+            "enabled_lidars": [{"name": l.name, "topic": l.topic} for l in cfg.active_lidars()],
         },
         "arm_kinematics": arm_kin,
         "ins_localization": {

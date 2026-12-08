@@ -29,7 +29,7 @@ class CanInsConfig:
     enabled: bool = True
     channel: str = "can2"
     bitrate: int = 250000
-    protocol: str = "huace_ins"  # "huace_ins" | "dbc"
+    protocol: str = "huace_ins"  # "huace_ins" | "huace_ins_le" | "dbc"
     dbc_path: str = ""
     leap_seconds: float = 18.0
     compute_localization: bool = True
@@ -42,7 +42,7 @@ class CanInsConfig:
 class CameraSpec:
     name: str = "front_cam"
     enabled: bool = True
-    source: str = "ros2"  # "ros2" | "v4l2" | "sim"
+    source: str = "ros2"  # "ros2" | "v4l2" | "mock_black" | "sim"
     topic: str = "/front_camera/color/image_raw"
     msg_type: str = "Image"  # "Image" | "CompressedImage"
     device: str = "/dev/video0"
@@ -78,8 +78,10 @@ class AlignmentConfig:
     video_height: int = 0           # 0 = use CameraSpec.height; >0 resizes MP4 output (e.g. 540)
     keyframe_interval_s: float = 0.0  # >0 extracts native-resolution raw keyframes every N seconds into keyframes/
     calibration_path: str = ""      # optional path to cotton.yaml / calibration file; auto-discovered if empty
+    record_mode: str = "full"       # "full" (all enabled sensors) | "vla_only" (cameras + CAN only, skip LiDARs)
     lidar_dtype: str = "float16"    # "float16" (default training) | "float32" (SLAM mapping)
     enable_raw_streams: bool = True
+    enable_raw_can: bool = True     # Lossless unfiltered SocketCAN frame sidecar (data.zarr/raw_can)
 
 
 @dataclass
@@ -155,6 +157,11 @@ class AppConfig:
     def enabled_lidars(self) -> List[LidarSpec]:
         return [l for l in self.lidars if l.enabled]
 
+    def active_lidars(self) -> List[LidarSpec]:
+        if self.alignment.record_mode == "vla_only":
+            return []
+        return self.enabled_lidars()
+
     def validate(self) -> None:
         self.vehicle_id = _sanitize_vehicle_id(self.vehicle_id)
 
@@ -162,6 +169,10 @@ class AppConfig:
             raise ValueError(f"Invalid alignment.rate_hz: {self.alignment.rate_hz}")
         if self.alignment.flush_every_frames < 1:
             raise ValueError("alignment.flush_every_frames must be >= 1")
+        norm_rmode = str(self.alignment.record_mode or "full").strip().lower()
+        if norm_rmode not in ("full", "vla_only"):
+            raise ValueError(f"Invalid alignment.record_mode: {self.alignment.record_mode!r}")
+        self.alignment.record_mode = norm_rmode
         norm_ldtype = str(self.alignment.lidar_dtype or "float16").strip().lower()
         if norm_ldtype not in ("float16", "float32"):
             raise ValueError(f"Invalid alignment.lidar_dtype: {self.alignment.lidar_dtype!r}")

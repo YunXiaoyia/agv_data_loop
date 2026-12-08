@@ -1,0 +1,136 @@
+# 翻包老车 (Zcm_Flip_Agv 域控) 专属数据闭环采集配置
+# - 不编译内置 driver_ws，直接复用同级已编译好的 Zcm_Flip_Agv 雷达驱动（IP 段 192.168.1.x）
+# - 当前物理相机未接入，三路相机使用 source: "mock_black" 生成 960x540 全黑占位帧以保持 VLA 数据 schema 一致；
+#   后续接入真实 GMSL 相机时，只需将对应相机的 source 改为 "ros2" 即可无缝切换真图
+# - 可在 Web 顶栏一键点击【仅采 VLA】或启动时加 --vla-only，只采相机 + CAN 跳过激光雷达
+vehicle_id: "clamp_agv_flip_01"
+profile_name: "clamp_flipcar"
+ros2_rmw: "rmw_cyclonedds_cpp"
+perception_workspace_dir: ""    # 留空自动探测同级 Zcm_Flip_Agv（不编译 driver_ws）
+auto_bringup_sensors: true      # 启动与开录前自动检查 CAN 网卡及所需雷达驱动
+simulation_mode: false
+
+can_chassis:
+  enabled: true
+  channel: "can0"               # 实车抓包核准：底盘+属具在 can0 @ 500k (0x201~0x204, 0x215 有效; 0x209 全 0)
+  bitrate: 500000
+  protocol: "jiabao_new"        # 解析 0x201~0x204, 0x215 (左/右夹臂行程及侧移) 及控制帧 0x220/0x230/0x240
+  fork_wheel_offset_mm: 330.0
+  clamp_base_mm: 670.0
+  tolerance_ms: 100.0
+
+can_ins:
+  enabled: true
+  channel: "can1"               # 实车抓包核准：华测惯导 0x320~0x32E 在 can1 @ 500k (Intel 小端，提供 wz_rad_s)
+  bitrate: 500000
+  protocol: "huace_ins_le"      # Intel 小端字节序 (对应 HuaCe_620.dbc @1 定义；大端车仍用 huace_ins)
+  leap_seconds: 18.0
+  compute_localization: true
+  world_origin_utm: [440247.024, 4152337.981, 0.0]   # 5号仓库原点 (Zcm_Flip_Agv/ConfigFile/yaml/base.yaml)
+  lever_arm_offset_m: [0.0, 0.0]
+  tolerance_ms: 100.0
+
+cameras:
+  - name: "front_cam"
+    enabled: true
+    source: "mock_black"        # 当前未接相机用全黑占位；接好相机后改为 "ros2"
+    topic: "/camera/color/front_image_raw"
+    msg_type: "Image"
+    device: "/dev/video0"
+    width: 960
+    height: 540
+    fps: 10
+    undistort: false
+    intrinsics: [1073.868704, 1071.887580, 960.998727, 559.448152]
+    dist_coeffs: [-0.322757, 0.072601, -0.003206, -0.000205, 0.0]
+    tolerance_ms: 150.0
+
+  - name: "left_cam"
+    enabled: true
+    source: "mock_black"        # 当前未接相机用全黑占位；接好相机后改为 "ros2"
+    topic: "/camera/color/left_image_raw"
+    msg_type: "Image"
+    device: "/dev/video1"
+    width: 960
+    height: 540
+    fps: 10
+    undistort: false
+    intrinsics: [1060.478558, 1056.939255, 991.595054, 536.343801]
+    dist_coeffs: [-0.345650, 0.088681, 0.000726, -0.002326, 0.0]
+    tolerance_ms: 150.0
+
+  - name: "right_cam"
+    enabled: true
+    source: "mock_black"        # 当前未接相机用全黑占位；接好相机后改为 "ros2"
+    topic: "/camera/color/right_image_raw"
+    msg_type: "Image"
+    device: "/dev/video3"
+    width: 960
+    height: 540
+    fps: 10
+    undistort: false
+    intrinsics: [1039.279570, 1040.525929, 969.330275, 547.088350]
+    dist_coeffs: [-0.321028, 0.074466, -0.001877, 0.000942, 0.0]
+    tolerance_ms: 150.0
+
+lidars:
+  - name: "front_lidar"         # 前向 RSAIRY (192.168.1.202, eth0=192.168.1.102)
+    enabled: true
+    source: "ros2"
+    topic: "/front_points"
+    max_points: 0
+    tolerance_ms: 120.0
+
+  - name: "left_lidar"          # 左侧 Livox Mid360 (192.168.1.151)
+    enabled: true
+    source: "ros2"
+    topic: "/left_lidar"
+    max_points: 0
+    tolerance_ms: 120.0
+
+  - name: "right_lidar"         # 右侧 Livox Mid360 (192.168.1.180)
+    enabled: true
+    source: "ros2"
+    topic: "/right_lidar"
+    max_points: 0
+    tolerance_ms: 120.0
+
+alignment:
+  rate_hz: 10.0
+  master_sensor: "front_cam"
+  fallback_to_clock: true
+  record_mode: "full"           # "full" (含雷达) | "vla_only" (仅相机+CAN)；Web 顶栏支持一键切换
+  takeover_window_seconds: 3.0
+  max_episode_seconds: 300.0
+  flush_every_frames: 50
+  video_backend: "auto"         # 优先 Jetson NVENC 硬件 H.264 MP4，自动回退 OpenCV/FFmpeg/内置MP4
+  video_width: 960
+  video_height: 540
+  keyframe_interval_s: 0.0      # 全黑占位相机无需抽 1080p 关键帧；接真相机后可改为 1.0
+  lidar_dtype: "float16"        # 日常默认 float16 省空间；Web 顶栏点【建图采集】可切 float32
+
+storage:
+  root_dir: "./data_store"
+  max_disk_usage_pct: 85.0
+  max_local_gb: 0.0
+  protect_important_on_gc: true
+
+upload:
+  auto_upload: true
+  target_url: "http://60.28.24.166:9089"
+  chunk_size_mb: 10
+  max_retries: 5
+  timeout_sec: 30.0
+  bandwidth_limit_mbps: 0.0
+  delete_archive_after_upload: true
+  presets:
+    - label: "云服务器 HTTP 断点续传 (60.28.24.166)"
+      url: "http://60.28.24.166:9089"
+    - label: "车载外接移动硬盘 / U盘 (/media/usb)"
+      url: "file:///media/usb/agv_episodes"
+    - label: "本地测试导出目录 (./export_nas)"
+      url: "file://./export_nas"
+
+web:
+  host: "0.0.0.0"
+  port: 8088

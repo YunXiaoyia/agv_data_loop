@@ -97,6 +97,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--storage-dir", default=None, help="覆盖本地数据存储根目录")
     parser.add_argument("--target-url", default=None, help="覆盖默认上传目标地址 (file:// 或 http://)")
     parser.add_argument("--auto-record", action="store_true", help="启动后立即开始采集")
+    parser.add_argument("--vla-only", action="store_true", help="仅采 VLA 数据 (相机 + CAN 状态，跳过激光雷达点云)")
     parser.add_argument("--auto-bringup", action="store_true", help="启动时自动检查并拉起未运行的 CAN 与感知驱动")
     parser.add_argument("--no-auto-bringup", action="store_true", help="禁用自动拉起传感器驱动（仅只读监听）")
     parser.add_argument("--open-browser", action="store_true", help="启动后自动弹出浏览器控制台")
@@ -107,6 +108,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.sim:
         cfg.simulation_mode = True
+    if args.vla_only:
+        cfg.alignment.record_mode = "vla_only"
     if args.auto_bringup:
         cfg.auto_bringup_sensors = True
     if args.no_auto_bringup:
@@ -155,6 +158,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     print("=" * 68)
     print("  AGV 独立数据闭环采集工作台已启动 (Zero Main-Project Dependency)")
     print(f"  车型配置 : {cfg.profile_name} ({'仿真模式' if cfg.simulation_mode else '实车硬件模式'})")
+    print(f"  采集模式 : {'仅采 VLA (相机+CAN, 跳过雷达)' if cfg.alignment.record_mode == 'vla_only' else f'全传感器 (雷达 {cfg.alignment.lidar_dtype})'}")
     print(f"  车辆编号 : {cfg.vehicle_id}")
     print(f"  本地数据库: {cfg.storage.resolved_db_path(engine.base_dir)}")
     print(f"  上传地址 : {cfg.upload.target_url} (自动上传: {'开启' if cfg.upload.auto_upload else '关闭'})")

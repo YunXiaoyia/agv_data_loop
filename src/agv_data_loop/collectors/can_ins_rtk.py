@@ -15,7 +15,16 @@ import numpy as np
 from ..config import CanInsConfig, resolve_dbc_path
 from ..core.ring_buffer import SensorRingBuffer
 from .base import BaseCollector, RateMeter
-from .can_utils import DbcRuleSet, SocketCanReader, extract_bits_be_sint, extract_bits_be_uint, pack_bits_be
+from .can_utils import (
+    DbcRuleSet,
+    SocketCanReader,
+    extract_bits_be_sint,
+    extract_bits_be_uint,
+    extract_bits_le_sint,
+    extract_bits_le_uint,
+    pack_bits_be,
+    pack_bits_le,
+)
 
 
 GPS_EPOCH_UNIX = 315964800.0
@@ -107,20 +116,22 @@ def encode_huace_frames(
     pos_std_m: float = 0.015,
     unix_ts: Optional[float] = None,
     leap_seconds: float = 18.0,
+    little_endian: bool = False,
 ) -> List[Tuple[int, bytes]]:
     """Synthesize genuine 8-byte Huace INS/RTK CAN frames (0x320..0x32E) for simulation and tests."""
+    pack_fn = pack_bits_le if little_endian else pack_bits_be
     frames: List[Tuple[int, bytes]] = []
 
     if unix_ts is not None and unix_ts > GPS_EPOCH_UNIX:
         gps_sec = unix_ts - GPS_EPOCH_UNIX + leap_seconds
         week = int(gps_sec // SECONDS_PER_WEEK)
         sow_ms = int(round((gps_sec - week * SECONDS_PER_WEEK) * 1000.0))
-        frames.append((800, pack_bits_be([(0, 16, week), (16, 32, sow_ms)])))
+        frames.append((800, pack_fn([(0, 16, week), (16, 32, sow_ms)])))
 
     frames.append(
         (
             801,
-            pack_bits_be(
+            pack_fn(
                 [
                     (0, 20, int(round(raw_gx_deg_s / 0.01))),
                     (20, 20, int(round(raw_gy_deg_s / 0.01))),
@@ -132,7 +143,7 @@ def encode_huace_frames(
     frames.append(
         (
             802,
-            pack_bits_be(
+            pack_fn(
                 [
                     (0, 20, int(round(raw_ax_g / 0.0001))),
                     (20, 20, int(round(raw_ay_g / 0.0001))),
@@ -144,7 +155,7 @@ def encode_huace_frames(
     frames.append(
         (
             803,
-            pack_bits_be(
+            pack_fn(
                 [
                     (0, 8, system_state),
                     (8, 8, sats_used),
@@ -157,13 +168,13 @@ def encode_huace_frames(
             ),
         )
     )
-    frames.append((805, pack_bits_be([(0, 32, int(round(alt_m / 0.001)))])))
+    frames.append((805, pack_fn([(0, 32, int(round(alt_m / 0.001)))])))
     std_raw = max(0, int(round(pos_std_m / 0.0001)))
-    frames.append((806, pack_bits_be([(0, 20, std_raw), (20, 20, std_raw), (40, 20, std_raw * 2)])))
+    frames.append((806, pack_fn([(0, 20, std_raw), (20, 20, std_raw), (40, 20, std_raw * 2)])))
     frames.append(
         (
             807,
-            pack_bits_be(
+            pack_fn(
                 [
                     (0, 16, int(round(vel_e / 0.01))),
                     (16, 16, int(round(vel_n / 0.01))),
@@ -177,7 +188,7 @@ def encode_huace_frames(
     frames.append(
         (
             810,
-            pack_bits_be(
+            pack_fn(
                 [
                     (0, 16, int(round(hdg_wrapped / 0.01))),
                     (16, 16, int(round(pitch_deg / 0.01))),
@@ -186,8 +197,8 @@ def encode_huace_frames(
             ),
         )
     )
-    frames.append((813, pack_bits_be([(0, 64, int(round(lon_deg / 1e-8)))])))
-    frames.append((814, pack_bits_be([(0, 64, int(round(lat_deg / 1e-8)))])))
+    frames.append((813, pack_fn([(0, 64, int(round(lon_deg / 1e-8)))])))
+    frames.append((814, pack_fn([(0, 64, int(round(lat_deg / 1e-8)))])))
     return frames
 
 
@@ -214,6 +225,9 @@ class InsRtkCanCollector(BaseCollector):
             if cfg.protocol == "dbc" and cfg.dbc_path
             else None
         )
+        self._little_endian: bool = str(cfg.protocol).strip().lower() == "huace_ins_le"
+        self._extract_uint = extract_bits_le_uint if self._little_endian else extract_bits_be_uint
+        self._extract_sint = extract_bits_le_sint if self._little_endian else extract_bits_be_sint
 
         # Decoded state registers
         self._gnss_unix_ts: Optional[float] = None
@@ -285,77 +299,77 @@ class InsRtkCanCollector(BaseCollector):
 
         with self._lock:
             if can_id == 800:  # 0x320 GPSTime
-                week = extract_bits_be_uint(payload, 0, 16)
-                sow_s = extract_bits_be_uint(payload, 16, 32) * 0.001
+                week = self._extract_uint(payload, 0, 16)
+                sow_s = self._extract_uint(payload, 16, 32) * 0.001
                 if week > 1000:
                     self._gnss_unix_ts = (
                         GPS_EPOCH_UNIX + week * SECONDS_PER_WEEK + sow_s - self.cfg.leap_seconds
                     )
 
             elif can_id == 801:  # 0x321 Raw Gyro (deg/s) -> body frame rad/s
-                gx = extract_bits_be_sint(payload, 0, 20) * 0.01
-                gy = extract_bits_be_sint(payload, 20, 20) * 0.01
-                gz = extract_bits_be_sint(payload, 40, 20) * 0.01
+                gx = self._extract_sint(payload, 0, 20) * 0.01
+                gy = self._extract_sint(payload, 20, 20) * 0.01
+                gz = self._extract_sint(payload, 40, 20) * 0.01
                 self._wx_rad_s = -gy * DEG_TO_RAD
                 self._wy_rad_s = gx * DEG_TO_RAD
                 self._wz_rad_s = gz * DEG_TO_RAD
                 self._has_raw_gyro = True
 
             elif can_id == 802:  # 0x322 Raw Accel (g) -> body frame m/s^2
-                ax_g = extract_bits_be_sint(payload, 0, 20) * 0.0001
-                ay_g = extract_bits_be_sint(payload, 20, 20) * 0.0001
-                az_g = extract_bits_be_sint(payload, 40, 20) * 0.0001
+                ax_g = self._extract_sint(payload, 0, 20) * 0.0001
+                ay_g = self._extract_sint(payload, 20, 20) * 0.0001
+                az_g = self._extract_sint(payload, 40, 20) * 0.0001
                 self._ax_mps2 = ay_g * GRAVITY_MPS2
                 self._ay_mps2 = -ax_g * GRAVITY_MPS2
                 self._az_mps2 = -az_g * GRAVITY_MPS2
                 self._has_raw_accel = True
 
             elif can_id == 803:  # 0x323 INS/GNSS Status
-                self._system_state = extract_bits_be_uint(payload, 0, 8)
-                self._sats_used = extract_bits_be_uint(payload, 8, 8)
+                self._system_state = self._extract_uint(payload, 0, 8)
+                self._sats_used = self._extract_uint(payload, 8, 8)
 
             elif can_id == 805:  # 0x325 Altitude
-                self._pos_alt = extract_bits_be_sint(payload, 0, 32) * 0.001
+                self._pos_alt = self._extract_sint(payload, 0, 32) * 0.001
 
             elif can_id == 806:  # 0x326 Pos Sigma
-                self._pos_e_sigma = extract_bits_be_uint(payload, 0, 20) * 0.0001
-                self._pos_n_sigma = extract_bits_be_uint(payload, 20, 20) * 0.0001
+                self._pos_e_sigma = self._extract_uint(payload, 0, 20) * 0.0001
+                self._pos_n_sigma = self._extract_uint(payload, 20, 20) * 0.0001
 
             elif can_id == 807:  # 0x327 ENU Velocity
-                self._vel_e = extract_bits_be_sint(payload, 0, 16) * 0.01
-                self._vel_n = extract_bits_be_sint(payload, 16, 16) * 0.01
-                self._vel_u = extract_bits_be_sint(payload, 32, 16) * 0.01
-                self._vel_total = extract_bits_be_sint(payload, 48, 16) * 0.01
+                self._vel_e = self._extract_sint(payload, 0, 16) * 0.01
+                self._vel_n = self._extract_sint(payload, 16, 16) * 0.01
+                self._vel_u = self._extract_sint(payload, 32, 16) * 0.01
+                self._vel_total = self._extract_sint(payload, 48, 16) * 0.01
 
             elif can_id == 809 and not self._has_raw_accel:
-                ax_g = extract_bits_be_sint(payload, 0, 20) * 0.0001
-                ay_g = extract_bits_be_sint(payload, 20, 20) * 0.0001
-                az_g = extract_bits_be_sint(payload, 40, 20) * 0.0001
+                ax_g = self._extract_sint(payload, 0, 20) * 0.0001
+                ay_g = self._extract_sint(payload, 20, 20) * 0.0001
+                az_g = self._extract_sint(payload, 40, 20) * 0.0001
                 self._ax_mps2 = ay_g * GRAVITY_MPS2
                 self._ay_mps2 = -ax_g * GRAVITY_MPS2
                 self._az_mps2 = -az_g * GRAVITY_MPS2
 
             elif can_id == 810:  # 0x32A Heading / Pitch / Roll -> vehicle body frame (can_parser_node.cpp)
-                self._heading_deg = extract_bits_be_uint(payload, 0, 16) * 0.01
-                huace_pitch_deg = extract_bits_be_sint(payload, 16, 16) * 0.01
-                huace_roll_deg = extract_bits_be_sint(payload, 32, 16) * 0.01
+                self._heading_deg = self._extract_uint(payload, 0, 16) * 0.01
+                huace_pitch_deg = self._extract_sint(payload, 16, 16) * 0.01
+                huace_roll_deg = self._extract_sint(payload, 32, 16) * 0.01
                 self._roll_deg = -huace_pitch_deg
                 self._pitch_deg = huace_roll_deg
                 emit_imu = True
 
             elif can_id == 812 and not self._has_raw_gyro:
-                gx = extract_bits_be_sint(payload, 0, 20) * 0.01
-                gy = extract_bits_be_sint(payload, 20, 20) * 0.01
-                gz = extract_bits_be_sint(payload, 40, 20) * 0.01
+                gx = self._extract_sint(payload, 0, 20) * 0.01
+                gy = self._extract_sint(payload, 20, 20) * 0.01
+                gz = self._extract_sint(payload, 40, 20) * 0.01
                 self._wx_rad_s = -gy * DEG_TO_RAD
                 self._wy_rad_s = gx * DEG_TO_RAD
                 self._wz_rad_s = gz * DEG_TO_RAD
 
             elif can_id == 813:  # 0x32D Longitude
-                self._pos_lon = extract_bits_be_sint(payload, 0, 64) * 1e-8
+                self._pos_lon = self._extract_sint(payload, 0, 64) * 1e-8
 
             elif can_id == 814:  # 0x32E Latitude (completes GNSS position cycle)
-                self._pos_lat = extract_bits_be_sint(payload, 0, 64) * 1e-8
+                self._pos_lat = self._extract_sint(payload, 0, 64) * 1e-8
                 emit_rtk = True
 
             if emit_imu:

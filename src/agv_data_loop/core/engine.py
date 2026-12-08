@@ -14,7 +14,9 @@ from ..collectors.base import BaseCollector
 from ..collectors.can_chassis import ChassisCanCollector
 from ..collectors.can_ins_rtk import InsRtkCanCollector
 from ..collectors.can_manager import bring_up_can_interfaces, inspect_can_status
+from ..collectors.mock_camera import MockBlackCameraCollector
 from ..collectors.perception_launcher import PerceptionLauncher
+from ..collectors.raw_can_recorder import RawCanSidecarCollector
 from ..collectors.ros2_std_bridge import (
     Ros2StdBridgeCollector,
     decode_ros_compressed_image_msg,
@@ -86,8 +88,10 @@ class DataLoopEngine:
         self.collectors: List[BaseCollector] = []
         self.chassis_collector: Optional[ChassisCanCollector] = None
         self.ins_collector: Optional[InsRtkCanCollector] = None
+        self.raw_can_collector: Optional[RawCanSidecarCollector] = None
         self.ros2_collector: Optional[Ros2StdBridgeCollector] = None
         self.v4l2_collectors: Dict[str, V4l2CameraCollector] = {}
+        self.mock_camera_collector: Optional[MockBlackCameraCollector] = None
         self.sim_collector: Optional[SimVehicleCollector] = None
 
         use_hw_sockets = not cfg.simulation_mode
@@ -115,6 +119,14 @@ class DataLoopEngine:
                 self.ins_collector.set_recording_active(False)
             self.collectors.append(self.ins_collector)
 
+        raw_can_specs = self._raw_can_channel_specs()
+        if cfg.alignment.enable_raw_can and raw_can_specs:
+            self.raw_can_collector = RawCanSidecarCollector(
+                channel_specs=raw_can_specs,
+                enable_socket=use_hw_sockets,
+            )
+            self.collectors.append(self.raw_can_collector)
+
         if cfg.simulation_mode:
             self.sim_collector = SimVehicleCollector(
                 chassis_collector=self.chassis_collector,
@@ -123,6 +135,7 @@ class DataLoopEngine:
                 lidars=cfg.enabled_lidars(),
                 camera_buffers=self.camera_buffers,
                 lidar_buffers=self.lidar_buffers,
+                raw_can_collector=self.raw_can_collector,
             )
             self.collectors.append(self.sim_collector)
         else:
@@ -161,6 +174,16 @@ class DataLoopEngine:
                     vcol.set_recording_active(False)
                     self.v4l2_collectors[cam.name] = vcol
                     self.collectors.append(vcol)
+
+            mock_cams = [c for c in cfg.enabled_cameras() if c.source == "mock_black"]
+            if mock_cams:
+                self.mock_camera_collector = MockBlackCameraCollector(
+                    cameras=mock_cams,
+                    camera_buffers=self.camera_buffers,
+                    record_hz=cfg.alignment.rate_hz,
+                    idle_hz=2.0,
+                )
+                self.collectors.append(self.mock_camera_collector)
 
         # Recording & finalization threads
         self._rec_lock = threading.Lock()
@@ -276,6 +299,30 @@ class DataLoopEngine:
         self.upload_manager.stop()
         self.store.close()
 
+    def _raw_can_channel_specs(self) -> List[Dict[str, Any]]:
+        by_ch: Dict[str, Dict[str, Any]] = {}
+        if self.cfg.can_chassis.enabled and self.cfg.can_chassis.channel:
+            ch = str(self.cfg.can_chassis.channel).strip()
+            by_ch[ch] = {
+                "channel": ch,
+                "roles": ["chassis"],
+                "bitrate": int(self.cfg.can_chassis.bitrate),
+                "protocol": str(self.cfg.can_chassis.protocol),
+            }
+        if self.cfg.can_ins.enabled and self.cfg.can_ins.channel:
+            ch = str(self.cfg.can_ins.channel).strip()
+            if ch in by_ch:
+                by_ch[ch]["roles"].append("ins")
+                by_ch[ch]["protocol"] = f"{by_ch[ch]['protocol']}+{self.cfg.can_ins.protocol}"
+            else:
+                by_ch[ch] = {
+                    "channel": ch,
+                    "roles": ["ins"],
+                    "bitrate": int(self.cfg.can_ins.bitrate),
+                    "protocol": str(self.cfg.can_ins.protocol),
+                }
+        return list(by_ch.values())
+
     def _state_buffers_map(self) -> Dict[str, SensorRingBuffer]:
         return {
             name: self.buffers[name]
@@ -295,6 +342,8 @@ class DataLoopEngine:
             return self._active_recorder is not None
 
     def _set_collectors_recording_mode(self, active: bool) -> None:
+        if self.raw_can_collector is not None:
+            self.raw_can_collector.set_recording_active(active)
         if not self.cfg.simulation_mode:
             if self.chassis_collector is not None:
                 self.chassis_collector.set_recording_active(active)
@@ -302,8 +351,13 @@ class DataLoopEngine:
                 self.ins_collector.set_recording_active(active)
             for vcol in self.v4l2_collectors.values():
                 vcol.set_recording_active(active)
+            if self.mock_camera_collector is not None:
+                self.mock_camera_collector.set_recording_active(active)
             if self.ros2_collector is not None:
-                self.ros2_collector.set_recording_active(active)
+                self.ros2_collector.set_recording_active(
+                    active,
+                    include_lidars=(self.cfg.alignment.record_mode != "vla_only"),
+                )
 
     def start_recording(self, note: str = "", tags: Any = None) -> Dict[str, Any]:
         with self._rec_lock:
@@ -341,6 +395,7 @@ class DataLoopEngine:
                 operator_note=note,
                 tags=clean_tags,
                 state_buffers=self._state_buffers_map(),
+                raw_can_collector=self.raw_can_collector,
                 base_dir=self.base_dir,
                 task_provider=self._task_provider(),
             )
@@ -429,6 +484,8 @@ class DataLoopEngine:
                         tags=old_rec.tags,
                         state_buffers=self._state_buffers_map(),
                         initial_raw_cursors=dict(old_rec._raw_cursors),
+                        raw_can_collector=self.raw_can_collector,
+                        initial_raw_can_cursors=dict(old_rec._raw_can_cursors),
                         base_dir=self.base_dir,
                         task_provider=self._task_provider(),
                     )
@@ -552,6 +609,54 @@ class DataLoopEngine:
     def can_status(self) -> Dict[str, Any]:
         return inspect_can_status(self.cfg)
 
+    def _effective_ui_record_mode(self) -> str:
+        if self.cfg.alignment.record_mode == "vla_only":
+            return "vla_only"
+        if self.cfg.alignment.lidar_dtype == "float32":
+            return "mapping"
+        return "full"
+
+    def set_record_mode(self, mode: str) -> Dict[str, Any]:
+        """Switch capture scope between 'full' (all sensors), 'vla_only' (cameras + CAN), and 'mapping' (float32)."""
+        norm = str(mode or "").strip().lower()
+        if norm not in ("full", "vla_only", "mapping"):
+            raise ValueError(
+                f"Unsupported record_mode: {mode!r} (expected 'full', 'vla_only', or 'mapping')"
+            )
+        if self.is_recording():
+            return {
+                "ok": False,
+                "recording": True,
+                "record_mode": self._effective_ui_record_mode(),
+                "vla_only": self.cfg.alignment.record_mode == "vla_only",
+                "mapping_mode": self.cfg.alignment.record_mode == "full"
+                and self.cfg.alignment.lidar_dtype == "float32",
+                "lidar_dtype": self.cfg.alignment.lidar_dtype,
+                "message": "当前正在采集中，请先点击【结束并保存】后再切换采集模式。",
+            }
+        if norm == "vla_only":
+            self.cfg.alignment.record_mode = "vla_only"
+            self.cfg.alignment.lidar_dtype = "float16"
+            msg = "已开启【仅采 VLA】模式：仅录相机与底盘/夹臂/惯导 CAN，跳过激光雷达点云（体积与负载大幅降低）。"
+        elif norm == "mapping":
+            self.cfg.alignment.record_mode = "full"
+            self.cfg.alignment.lidar_dtype = "float32"
+            msg = "已开启【建图采集】模式：全传感器采集且点云按高精度 float32 落盘。"
+        else:
+            self.cfg.alignment.record_mode = "full"
+            self.cfg.alignment.lidar_dtype = "float16"
+            msg = "已切回【全传感器】标准采集模式：录相机 + CAN + 激光雷达 (float16)。"
+
+        return {
+            "ok": True,
+            "record_mode": self._effective_ui_record_mode(),
+            "vla_only": self.cfg.alignment.record_mode == "vla_only",
+            "mapping_mode": self.cfg.alignment.record_mode == "full"
+            and self.cfg.alignment.lidar_dtype == "float32",
+            "lidar_dtype": self.cfg.alignment.lidar_dtype,
+            "message": msg,
+        }
+
     def set_lidar_dtype(self, lidar_dtype: str) -> Dict[str, Any]:
         """Switch LiDAR storage precision between 'float16' (default) and 'float32' (SLAM mapping)."""
         norm = str(lidar_dtype or "").strip().lower()
@@ -561,12 +666,17 @@ class DataLoopEngine:
             return {
                 "ok": False,
                 "recording": True,
+                "record_mode": self._effective_ui_record_mode(),
+                "vla_only": self.cfg.alignment.record_mode == "vla_only",
                 "lidar_dtype": self.cfg.alignment.lidar_dtype,
-                "mapping_mode": self.cfg.alignment.lidar_dtype == "float32",
+                "mapping_mode": self.cfg.alignment.record_mode == "full"
+                and self.cfg.alignment.lidar_dtype == "float32",
                 "message": "当前正在采集中，请先点击【结束并保存】后再切换建图采集模式。",
             }
+        if norm == "float32":
+            self.cfg.alignment.record_mode = "full"
         self.cfg.alignment.lidar_dtype = norm
-        is_map = norm == "float32"
+        is_map = self.cfg.alignment.record_mode == "full" and norm == "float32"
         msg = (
             "已开启【建图采集】模式：点云按高精度 float32 落盘（适合 SLAM 建图）；日常采集再次点击可切回标准省空间模式。"
             if is_map
@@ -574,6 +684,8 @@ class DataLoopEngine:
         )
         return {
             "ok": True,
+            "record_mode": self._effective_ui_record_mode(),
+            "vla_only": self.cfg.alignment.record_mode == "vla_only",
             "lidar_dtype": norm,
             "mapping_mode": is_map,
             "message": msg,
@@ -583,7 +695,7 @@ class DataLoopEngine:
         now = time.time()
         missing: List[str] = []
         ros_names = [c.name for c in self.cfg.enabled_cameras() if c.source == "ros2"] + [
-            l.name for l in self.cfg.enabled_lidars() if l.source == "ros2"
+            l.name for l in self.cfg.active_lidars() if l.source == "ros2"
         ]
         for sname in ros_names:
             buf = self.buffers.get(sname)
@@ -723,8 +835,11 @@ class DataLoopEngine:
             "max_episode_seconds": self.cfg.alignment.max_episode_seconds,
             "max_disk_usage_pct": self.cfg.storage.max_disk_usage_pct,
             "rate_hz": self.cfg.alignment.rate_hz,
+            "record_mode": self._effective_ui_record_mode(),
+            "vla_only": self.cfg.alignment.record_mode == "vla_only",
             "lidar_dtype": self.cfg.alignment.lidar_dtype,
-            "mapping_mode": self.cfg.alignment.lidar_dtype == "float32",
+            "mapping_mode": self.cfg.alignment.record_mode == "full"
+            and self.cfg.alignment.lidar_dtype == "float32",
         }
 
     def _build_diagnostics(self, sensors_health: List[Dict[str, Any]]) -> List[Dict[str, str]]:
@@ -757,7 +872,7 @@ class DataLoopEngine:
                 if c.source == "ros2" and not by_name.get(c.name, {}).get("online")
             ] + [
                 l.name
-                for l in self.cfg.enabled_lidars()
+                for l in self.cfg.active_lidars()
                 if l.source == "ros2" and not by_name.get(l.name, {}).get("online")
             ]
             if ros_offline:
@@ -804,6 +919,26 @@ class DataLoopEngine:
                     {
                         "level": "warn",
                         "text": f"V4L2 相机未就绪 ({', '.join(v4l2_offline)})：请检查设备路径或是否被其他进程占用。",
+                    }
+                )
+
+            mock_cams = [c.name for c in self.cfg.enabled_cameras() if c.source == "mock_black"]
+            if mock_cams:
+                hints.append(
+                    {
+                        "level": "info",
+                        "text": (
+                            f"相机 ({', '.join(mock_cams)}) 当前为全黑模拟占位 (mock_black)："
+                            "可用于实车 CAN 与数据管线联调；接入物理相机后在配置中将 source 改为 ros2 即可。"
+                        ),
+                    }
+                )
+
+            if self.cfg.alignment.record_mode == "vla_only" and self.cfg.enabled_lidars():
+                hints.append(
+                    {
+                        "level": "info",
+                        "text": "当前处于【仅采 VLA】模式：仅录相机与 CAN 状态，激光雷达不订阅不落盘。",
                     }
                 )
 
@@ -861,26 +996,39 @@ class DataLoopEngine:
         cams = self.cfg.enabled_cameras()
         if cams:
             cam_ready = sum(1 for c in cams if by_name.get(c.name, {}).get("online"))
+            all_mock = all(c.source == "mock_black" for c in cams)
             groups.append(
                 {
                     "key": "cameras",
                     "label": "车载相机",
                     "ready": cam_ready == len(cams),
-                    "detail": f"{cam_ready}/{len(cams)} 就绪",
+                    "detail": (
+                        f"{cam_ready}/{len(cams)} 全黑模拟" if all_mock else f"{cam_ready}/{len(cams)} 就绪"
+                    ),
                 }
             )
 
         lids = self.cfg.enabled_lidars()
         if lids:
-            lid_ready = sum(1 for l in lids if by_name.get(l.name, {}).get("online"))
-            groups.append(
-                {
-                    "key": "lidars",
-                    "label": "激光雷达",
-                    "ready": lid_ready == len(lids),
-                    "detail": f"{lid_ready}/{len(lids)} 就绪",
-                }
-            )
+            if self.cfg.alignment.record_mode == "vla_only":
+                groups.append(
+                    {
+                        "key": "lidars",
+                        "label": "激光雷达",
+                        "ready": True,
+                        "detail": "已跳过 (仅采VLA)",
+                    }
+                )
+            else:
+                lid_ready = sum(1 for l in lids if by_name.get(l.name, {}).get("online"))
+                groups.append(
+                    {
+                        "key": "lidars",
+                        "label": "激光雷达",
+                        "ready": lid_ready == len(lids),
+                        "detail": f"{lid_ready}/{len(lids)} 就绪",
+                    }
+                )
 
         ready_groups = sum(1 for g in groups if g["ready"])
         total_groups = len(groups)
@@ -965,6 +1113,8 @@ class DataLoopEngine:
                 {
                     "recording": True,
                     "episode_id": rec.episode_id,
+                    "record_mode": rec.record_mode,
+                    "vla_only": rec.record_mode == "vla_only",
                     "lidar_dtype": rec.lidar_dtype,
                     "num_frames": rec.num_frames,
                     "duration_s": round(rec.duration_s, 1),
@@ -984,8 +1134,11 @@ class DataLoopEngine:
             "vehicle_id": self.cfg.vehicle_id,
             "profile_name": self.cfg.profile_name,
             "rate_hz": self.cfg.alignment.rate_hz,
+            "record_mode": self._effective_ui_record_mode(),
+            "vla_only": self.cfg.alignment.record_mode == "vla_only",
             "lidar_dtype": self.cfg.alignment.lidar_dtype,
-            "mapping_mode": self.cfg.alignment.lidar_dtype == "float32",
+            "mapping_mode": self.cfg.alignment.record_mode == "full"
+            and self.cfg.alignment.lidar_dtype == "float32",
             "simulation_mode": self.cfg.simulation_mode,
             "auto_bringup_sensors": self.cfg.auto_bringup_sensors,
             "readiness": readiness,
@@ -995,7 +1148,9 @@ class DataLoopEngine:
             "collectors": {
                 "can_chassis": self.chassis_collector.status() if self.chassis_collector else None,
                 "can_ins": self.ins_collector.status() if self.ins_collector else None,
+                "raw_can": self.raw_can_collector.status() if self.raw_can_collector else None,
                 "ros2_bridge": self.ros2_collector.status() if self.ros2_collector else None,
+                "mock_cameras": self.mock_camera_collector.status() if self.mock_camera_collector else None,
                 "simulator": self.sim_collector.status() if self.sim_collector else None,
             },
             "upload": self.upload_manager.status(),

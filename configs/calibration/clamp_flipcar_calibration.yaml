@@ -1,0 +1,66 @@
+# 翻包老车 (clamp_flipcar / Zcm_Flip_Agv) 默认传感器内外参快照
+# 参数核自 Zcm_Flip_Agv/src/perception/obstacle_detect/config/perception.yaml
+vehicle_model: "jiabao_new"
+images_undistorted_by_driver: true
+
+ppc_to_vehicle:
+  x: -0.97
+  y: 0.0
+  z: 2.2
+  roll: 0.0
+  pitch: -0.02
+  yaw: 0.0
+
+cpc1_to_ppc:
+  x: 1.21
+  y: -0.8
+  z: -2.0
+  roll: 0.0
+  pitch: 0.03
+  yaw: 0.035
+
+cpc2_to_ppc:
+  x: 1.27
+  y: 0.72
+  z: -2.0
+  roll: 0.05
+  pitch: 0.03
+  yaw: 0.04
+
+cpc4_to_ppc:
+  x: 1.68
+  y: -0.03
+  z: -1.15
+  roll: 0.475
+  pitch: 1.557
+  yaw: 0.472
+
+arm_kinematics:
+  fork_wheel_offset_mm: 330.0
+  clamp_base_mm: 670.0
+
+extrinsics_lidar_to_camera:
+  front_cam:
+    source_frame: "front_lidar"
+    target_frame: "front_cam"
+    matrix_4x4:
+      - [-0.00859191, -0.999668, -0.0231115, 0.0208758]
+      - [0.999908, -0.00838385, -0.0110436, -0.0438494]
+      - [0.0108015, -0.023239, 0.999665, 0.184718]
+      - [0.0, 0.0, 0.0, 1.0]
+  left_cam:
+    source_frame: "front_lidar"
+    target_frame: "left_cam"
+    matrix_4x4:
+      - [0.0245309, 0.797567, 0.602732, 0.50381]
+      - [-0.915154, 0.260576, -0.307561, 0.123761]
+      - [-0.402358, -0.544049, 0.736287, -0.0383003]
+      - [0.0, 0.0, 0.0, 1.0]
+  right_cam:
+    source_frame: "front_lidar"
+    target_frame: "right_cam"
+    matrix_4x4:
+      - [-0.0381461, -0.694585, -0.71836, -0.390961]
+      - [0.998533, 0.00115128, -0.0541999, -0.0542167]
+      - [0.0384283, -0.71941, 0.693511, -0.30547]
+      - [0.0, 0.0, 0.0, 1.0]

@@ -239,6 +239,18 @@ class _AgvRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(res, status=status_code)
                 return
 
+            if path == "/api/system/record_mode":
+                if "record_mode" in body:
+                    target_mode = str(body.get("record_mode", "full"))
+                elif "vla_only" in body:
+                    target_mode = "vla_only" if bool(body["vla_only"]) else "full"
+                else:
+                    target_mode = "full"
+                res = eng.set_record_mode(target_mode)
+                status_code = HTTPStatus.CONFLICT if res.get("recording") else HTTPStatus.OK
+                self._send_json(res, status=status_code)
+                return
+
             if path.startswith("/api/episodes/") and path.endswith("/upload"):
                 ep_id = _validate_safe_id(
                     urllib.parse.unquote(path[len("/api/episodes/") : -len("/upload")].strip("/"))

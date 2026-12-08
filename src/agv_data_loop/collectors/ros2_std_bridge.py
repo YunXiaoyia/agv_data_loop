@@ -186,10 +186,19 @@ def _ensure_ros2_python_paths(extra_workspaces: Sequence[Path] = ()) -> None:
                 continue
 
     for ws in extra_workspaces:
-        for pkg in ("decision_msgs",):
+        install_dir = Path(ws) / "install"
+        pkg_names: List[str] = ["decision_msgs"]
+        try:
+            if install_dir.is_dir():
+                for child in sorted(install_dir.iterdir()):
+                    if child.is_dir() and child.name.endswith("_msgs") and child.name not in pkg_names:
+                        pkg_names.append(child.name)
+        except OSError:
+            pass
+        for pkg in pkg_names:
             for sub in (
-                Path(ws) / "install" / pkg / "lib" / py_ver / "site-packages",
-                Path(ws) / "install" / pkg / "local" / "lib" / py_ver / "dist-packages",
+                install_dir / pkg / "lib" / py_ver / "site-packages",
+                install_dir / pkg / "local" / "lib" / py_ver / "dist-packages",
             ):
                 try:
                     if sub.is_dir():
@@ -305,6 +314,7 @@ class Ros2StdBridgeCollector(BaseCollector):
         self._sync_evt = threading.Event()
         self._state_lock = threading.Lock()
         self._recording_active: bool = not self.on_demand
+        self._record_lidars: bool = True
         self._preview_until: Dict[str, float] = {}
         self._topic_publishers: Dict[str, int] = {}
         self._topic_by_sensor: Dict[str, str] = {c.name: c.topic for c in self.cameras}
@@ -323,20 +333,22 @@ class Ros2StdBridgeCollector(BaseCollector):
         active: bool,
         wait_sync_s: float = 0.5,
         wait_first_frame_s: float = 2.0,
+        include_lidars: bool = True,
     ) -> Dict[str, bool]:
         """Attach all ROS2 camera/LiDAR subscriptions on record start; detach when idle.
 
-        When transitioning to active recording with `on_demand=True`, waits briefly for
-        already-advertised cameras to deliver their first live frame after DDS discovery
-        so the beginning of an episode is never filled with black placeholder frames.
+        When `include_lidars=False` (VLA-only mode), skips attaching PointCloud2 subscriptions
+        so Jetson CPU/DDS bandwidth is reserved exclusively for cameras and CAN.
         """
         target = True if not self.on_demand else bool(active)
+        want_lidars = bool(include_lidars)
         cam_seq_before: Dict[str, int] = {
             c.name: self.camera_buffers[c.name].latest_seq() for c in self.cameras
         }
         with self._state_lock:
-            changed = self._recording_active != target
+            changed = (self._recording_active != target) or (self._record_lidars != want_lidars)
             self._recording_active = target
+            self._record_lidars = want_lidars
             advertised_cams = [
                 c.name for c in self.cameras if self._topic_publishers.get(c.name, 0) > 0
             ]
@@ -436,7 +448,7 @@ class Ros2StdBridgeCollector(BaseCollector):
             if not self.on_demand or self._recording_active:
                 return (
                     {c.name for c in self.cameras},
-                    {l.name for l in self.lidars},
+                    {l.name for l in self.lidars} if self._record_lidars else set(),
                 )
             expired = [k for k, dl in self._preview_until.items() if dl <= cur]
             for k in expired:
@@ -510,22 +522,31 @@ class Ros2StdBridgeCollector(BaseCollector):
                 reliability=ReliabilityPolicy.RELIABLE,
             )
             if DecisionTaskCls is not None:
-                aux_subs.append(
-                    node.create_subscription(
-                        DecisionTaskCls,
-                        "/decision/task",
-                        lambda m: self.record_decision_task(m),
-                        aux_qos,
+                try:
+                    aux_subs.append(
+                        node.create_subscription(
+                            DecisionTaskCls,
+                            "/decision/task",
+                            lambda m: self.record_decision_task(m),
+                            aux_qos,
+                        )
                     )
-                )
+                except Exception:
+                    # Optional custom message (e.g., transitive v2n_msgs C type-support unavailable
+                    # when vehicle workspace LD_LIBRARY_PATH is not sourced) must never take down
+                    # standard sensor_msgs camera/LiDAR subscriptions.
+                    pass
             if StdStringCls is not None:
                 def _on_need_perc(msg: Any) -> None:
                     with self._state_lock:
                         self._active_perception_camera = str(getattr(msg, "data", "") or "").strip()
 
-                aux_subs.append(
-                    node.create_subscription(StdStringCls, "/need_perception", _on_need_perc, aux_qos)
-                )
+                try:
+                    aux_subs.append(
+                        node.create_subscription(StdStringCls, "/need_perception", _on_need_perc, aux_qos)
+                    )
+                except Exception:
+                    pass
             cam_by_name = {c.name: c for c in self.cameras}
             lid_by_name = {l.name: l for l in self.lidars}
 
@@ -708,6 +729,7 @@ class Ros2StdBridgeCollector(BaseCollector):
                     self._wake_evt.wait(timeout=0.4)
 
         except Exception as exc:
+            self.available = False
             self.last_error = f"{type(exc).__name__}: {exc}"
             self._sync_evt.set()
         finally:

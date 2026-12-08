@@ -94,6 +94,13 @@
       box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.2);
     }
     .btn-mapping-active:hover { background: rgba(6, 182, 212, 0.34); border-color: #22d3ee; }
+    .btn-vla-active {
+      background: rgba(139, 92, 246, 0.26);
+      border-color: #8b5cf6;
+      color: #ddd6fe;
+      box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.22);
+    }
+    .btn-vla-active:hover { background: rgba(139, 92, 246, 0.36); border-color: #a78bfa; }
 
     /* ================= 采集师傅极简视图样式 ================= */
     .op-wrap {
@@ -474,6 +481,7 @@
     <div class="inline-flex">
       <span id="vehicleBadge" class="badge">车辆: --</span>
       <span id="diskBadge" class="badge">剩余空间: --</span>
+      <button id="btnVlaOnlyToggle" class="btn-sm" onclick="toggleVlaOnlyMode()" title="仅采相机与底盘/夹臂/惯导 CAN，跳过激光雷达点云（大幅节省空间）">仅采 VLA</button>
       <button id="btnMappingToggle" class="btn-sm" onclick="toggleMappingMode()" title="默认省空间16位；点击切换为高精度32位建图采集">建图采集</button>
       <button id="btnModeToggle" class="btn-sm" onclick="toggleViewMode()">工程师设置</button>
     </div>
@@ -787,6 +795,7 @@
   <script>
     let viewMode = 'operator'; // 默认进入采集师傅极简模式
     let isMappingMode = false; // false = 默认 float16, true = 建图 float32
+    let isVlaOnlyMode = false; // true = 仅采相机 + CAN (跳过雷达)
     let selectedOpTag = '';
     let currentFilter = 'ALL';
     let currentCameras = [];
@@ -818,7 +827,21 @@
       const res = await api('/api/system/lidar_dtype', 'POST', { mapping_mode: targetMapping });
       if (res.ok) {
         isMappingMode = !!res.mapping_mode;
+        isVlaOnlyMode = !!res.vla_only;
         setDualToast((isMappingMode ? '🗺️ ' : '✅ ') + (res.message || ''));
+      } else {
+        setDualToast('⚠️ ' + (res.message || res.error || '切换失败'));
+      }
+      refreshStatus();
+    }
+
+    async function toggleVlaOnlyMode() {
+      const targetVla = !isVlaOnlyMode;
+      const res = await api('/api/system/record_mode', 'POST', { vla_only: targetVla });
+      if (res.ok) {
+        isVlaOnlyMode = !!res.vla_only;
+        isMappingMode = !!res.mapping_mode;
+        setDualToast((isVlaOnlyMode ? '🎯 ' : '✅ ') + (res.message || ''));
       } else {
         setDualToast('⚠️ ' + (res.message || res.error || '切换失败'));
       }
@@ -975,7 +998,9 @@
         const rawT = (document.getElementById('recTagsInput')?.value || '').trim();
         if (rawT) tagsList.push(...rawT.split(/[,，;；]+/).map(s => s.trim()).filter(Boolean));
       }
-      if (isMappingMode && !tagsList.includes('建图采集')) {
+      if (isVlaOnlyMode && !tagsList.includes('VLA采集')) {
+        tagsList.unshift('VLA采集');
+      } else if (isMappingMode && !tagsList.includes('建图采集')) {
         tagsList.unshift('建图采集');
       }
       const tagsRaw = tagsList.join(', ');
@@ -984,9 +1009,13 @@
         : (document.getElementById('recNoteInput')?.value || '').trim();
       const res = await api('/api/record/start', 'POST', { tags: tagsRaw, note: noteRaw });
       if (res.ok) {
-        setDualToast(isMappingMode
-          ? '🗺️ 正在【建图采集 (高精度32位)】中... 完成后请点击【结束并保存】。'
-          : '🔴 正在采集中... 完成后请点击【结束并保存】。');
+        if (isVlaOnlyMode) {
+          setDualToast('🎯 正在【仅采 VLA (相机+CAN)】中... 完成后请点击【结束并保存】。');
+        } else if (isMappingMode) {
+          setDualToast('🗺️ 正在【建图采集 (高精度32位)】中... 完成后请点击【结束并保存】。');
+        } else {
+          setDualToast('🔴 正在采集中... 完成后请点击【结束并保存】。');
+        }
       } else {
         setDualToast('❌ 启动采集失败: ' + (res.error || '请重试'));
       }
@@ -1142,6 +1171,16 @@
         const rec = st.recording || {};
         const isRec = !!rec.recording;
         isMappingMode = !!st.mapping_mode;
+        isVlaOnlyMode = !!st.vla_only;
+        const vlaBtn = document.getElementById('btnVlaOnlyToggle');
+        if (vlaBtn) {
+          vlaBtn.className = isVlaOnlyMode ? 'btn-sm btn-vla-active' : 'btn-sm';
+          vlaBtn.textContent = isVlaOnlyMode ? '🎯 仅采 VLA: 开' : '仅采 VLA';
+          vlaBtn.disabled = isRec;
+          vlaBtn.title = isRec
+            ? '正在采集中，结束当前录制后可切换'
+            : (isVlaOnlyMode ? '当前仅录相机与 CAN（跳过雷达），点击切回全传感器采集' : '点击切换为仅采相机与 CAN（不录雷达点云，节省空间与算力）');
+        }
         const mapBtn = document.getElementById('btnMappingToggle');
         if (mapBtn) {
           mapBtn.className = isMappingMode ? 'btn-sm btn-mapping-active' : 'btn-sm';
@@ -1154,8 +1193,8 @@
         document.getElementById('opHeroCard').className = 'op-hero-card' + (isRec ? ' recording' : '');
         document.getElementById('opRecDot').className = 'dot ' + (isRec ? 'live' : (rdy.all_ready ? 'online' : ''));
         document.getElementById('opRecStateText').textContent = isRec
-          ? (rec.lidar_dtype === 'float32' ? '正在建图采集中 (32位)' : '正在采集中')
-          : (isMappingMode ? '准备就绪 · 建图采集模式' : '空闲待命');
+          ? (rec.vla_only ? '正在仅采 VLA 中 (相机+CAN)' : (rec.lidar_dtype === 'float32' ? '正在建图采集中 (32位)' : '正在采集中'))
+          : (isVlaOnlyMode ? '准备就绪 · 仅采 VLA 模式' : (isMappingMode ? '准备就绪 · 建图采集模式' : '空闲待命'));
         document.getElementById('opRecClock').textContent = isRec ? fmtClock(rec.duration_s) : '00:00';
         document.getElementById('opSceneSelector').style.display = isRec ? 'none' : 'flex';
         document.getElementById('opIdleActions').style.display = isRec ? 'none' : 'block';
@@ -1171,7 +1210,8 @@
         // ---- 更新工程师视图 ----
         if (st.rate_hz) {
           const hzLabel = Number.isInteger(st.rate_hz) ? st.rate_hz : Number(st.rate_hz).toFixed(1);
-          document.getElementById('recCardTitle').textContent = `1. 工程师采集控制 (${hzLabel}Hz 对齐 · Zarr + MP4)`;
+          const modeSuffix = isVlaOnlyMode ? '仅采 VLA · 相机+CAN' : (isMappingMode ? '建图 32位' : 'Zarr + MP4');
+          document.getElementById('recCardTitle').textContent = `1. 工程师采集控制 (${hzLabel}Hz 对齐 · ${modeSuffix})`;
         }
         document.getElementById('kpiTotal').textContent = totalCnt;
         document.getElementById('kpiTakeover').textContent = stats.takeover_episodes ?? 0;

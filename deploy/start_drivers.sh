@@ -160,7 +160,7 @@ if ws is None:
 
 install_dir = ws / "install"
 plan = []
-if any(l.source == "ros2" for l in cfg.enabled_lidars()):
+if any(l.source == "ros2" for l in cfg.active_lidars()):
     if (install_dir / "rslidar_sdk").is_dir():
         plan.append(("rslidar_sdk", "rslidar_sdk_node", "ros2 launch rslidar_sdk start.py"))
     if (install_dir / "livox_ros_driver2").is_dir():

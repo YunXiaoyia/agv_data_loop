@@ -192,6 +192,30 @@ class TestCanParsers(unittest.TestCase):
         self.assertAlmostEqual(float(arm[2]), 0.94, places=3)
         self.assertAlmostEqual(float(arm[3]), -0.05, places=3)
 
+    def test_0x204_zero_padded_negative_int16_height(self) -> None:
+        c_buf = SensorRingBuffer("chassis", "can_chassis")
+        a_buf = SensorRingBuffer("arm", "can_arm")
+        cfg = CanChassisConfig(protocol="jiabao_new", fork_wheel_offset_mm=330.0, clamp_base_mm=670.0)
+        col = ChassisCanCollector(cfg, c_buf, a_buf, enable_socket=False)
+
+        t0 = time.time()
+        # Live vehicle frame at ground rest: bytes 1..4 = FA FF 00 00 (-6 mm int16, zero-padded high word)
+        col.process_can_frame(0x204, bytes.fromhex("80 FA FF 00 00 50 04 00"), t0)
+        arm = a_buf.latest_decoded()[1]
+        self.assertAlmostEqual(float(arm[0]), (-6.0 - 330.0) * 0.001, places=4)
+        self.assertAlmostEqual(float(arm[1]), 1104.0, places=1)
+
+        # Live vehicle frame slightly lifted: bytes 1..4 = 26 00 00 00 (+38 mm)
+        col.process_can_frame(0x204, bytes.fromhex("80 26 00 00 00 4F 04 00"), t0 + 0.02)
+        arm = a_buf.latest_decoded()[1]
+        self.assertAlmostEqual(float(arm[0]), (38.0 - 330.0) * 0.001, places=4)
+        self.assertAlmostEqual(float(arm[1]), 1103.0, places=1)
+
+        # Standard sign-extended int32 negative (-6 mm: FA FF FF FF) still decodes identically
+        col.process_can_frame(0x204, bytes.fromhex("00 FA FF FF FF 00 00 00"), t0 + 0.04)
+        arm = a_buf.latest_decoded()[1]
+        self.assertAlmostEqual(float(arm[0]), (-6.0 - 330.0) * 0.001, places=4)
+
     def test_huace_ins_rtk_and_localization(self) -> None:
         imu_buf = SensorRingBuffer("imu", "can_imu")
         rtk_buf = SensorRingBuffer("rtk", "can_rtk")
@@ -254,6 +278,82 @@ class TestCanParsers(unittest.TestCase):
         self.assertAlmostEqual(float(loc[1]), 0.0, places=2)
         self.assertAlmostEqual(float(loc[2]), 15.5, places=2)
         self.assertAlmostEqual(float(loc[3]), 0.0, places=1)
+
+    def test_huace_ins_le_real_frames_and_localization(self) -> None:
+        imu_buf = SensorRingBuffer("imu", "can_imu")
+        rtk_buf = SensorRingBuffer("rtk", "can_rtk")
+        loc_buf = SensorRingBuffer("localization", "can_localization")
+
+        # 1. Verify exact raw Intel little-endian frames captured on old car can1 @ 500k
+        cfg_live = CanInsConfig(channel="can1", bitrate=500000, protocol="huace_ins_le")
+        col_live = InsRtkCanCollector(cfg_live, imu_buf, rtk_buf, loc_buf, enable_socket=False)
+        t0 = time.time()
+        col_live.process_can_frame(0x320, bytes.fromhex("0100868b16000000"), t0)
+        col_live.process_can_frame(0x321, bytes.fromhex("fdffffffffffff0f"), t0)
+        col_live.process_can_frame(0x322, bytes.fromhex("dcff6ff2ff142700"), t0)
+        col_live.process_can_frame(0x32A, bytes.fromhex("00003801e2ff0000"), t0)
+        col_live.process_can_frame(0x32D, bytes.fromhex("0000000000000000"), t0)
+        col_live.process_can_frame(0x32E, bytes.fromhex("0000000000000000"), t0)
+
+        imu = imu_buf.latest_decoded()[1]
+        # 0x321 LE: gx=-0.03, gy=-0.01, gz=-0.01 deg/s -> body: wx=-gy, wy=gx, wz=gz
+        self.assertAlmostEqual(float(imu[0]), math.radians(0.01), places=5)
+        self.assertAlmostEqual(float(imu[1]), math.radians(-0.03), places=5)
+        self.assertAlmostEqual(float(imu[2]), math.radians(-0.01), places=5)
+        # 0x322 LE: ax=-0.0036g, ay=-0.0218g, az=+1.0004g -> body: ax=ay*g, ay=-ax*g, az=-az*g
+        self.assertAlmostEqual(float(imu[3]), -0.0218 * 9.81, places=3)
+        self.assertAlmostEqual(float(imu[4]), 0.0036 * 9.81, places=3)
+        self.assertAlmostEqual(float(imu[5]), -1.0004 * 9.81, places=3)
+        # 0x32A LE: heading=0.00, huace_pitch=+3.12, huace_roll=-0.30 -> body roll=-3.12, pitch=-0.30
+        self.assertAlmostEqual(float(imu[6]), -3.12, places=2)
+        self.assertAlmostEqual(float(imu[7]), -0.30, places=2)
+        self.assertAlmostEqual(float(imu[8]), 0.0, places=2)
+
+        # 2. Verify full outdoor GNSS + yaw-rate roundtrip in Intel little-endian mode
+        lat, lon = 37.51521234, 121.32481234
+        east0, north0, _ = wgs84_to_utm(lat, lon)
+        cfg_rt = CanInsConfig(
+            protocol="huace_ins_le",
+            world_origin_utm=(east0, north0, 0.0),
+            lever_arm_offset_m=(1.0, 0.0),
+        )
+        col_rt = InsRtkCanCollector(cfg_rt, imu_buf, rtk_buf, loc_buf, enable_socket=False)
+        unix_ts = 1731740000.5
+        frames = encode_huace_frames(
+            lat_deg=lat,
+            lon_deg=lon,
+            alt_m=15.5,
+            heading_deg=90.0,
+            pitch_deg=1.2,
+            roll_deg=-0.8,
+            vel_e=1.5,
+            vel_n=0.2,
+            vel_u=0.0,
+            vel_total=1.51,
+            raw_gx_deg_s=10.0,
+            raw_gy_deg_s=-5.0,
+            raw_gz_deg_s=12.5,
+            raw_ax_g=0.1,
+            raw_ay_g=0.2,
+            raw_az_g=1.0,
+            system_state=4,
+            sats_used=27,
+            pos_std_m=0.02,
+            unix_ts=unix_ts,
+            little_endian=True,
+        )
+        for cid, payload in frames:
+            col_rt.process_can_frame(cid, payload, t0 + 0.1)
+
+        self.assertAlmostEqual(col_rt.status()["gnss_unix_ts"], unix_ts, places=2)
+        imu2 = imu_buf.latest_decoded()[1]
+        self.assertAlmostEqual(float(imu2[2]), math.radians(12.5), places=4)
+        self.assertAlmostEqual(float(imu2[5]), -9.81, places=2)
+        self.assertAlmostEqual(float(imu2[6]), -1.2, places=2)
+        self.assertAlmostEqual(float(imu2[7]), -0.8, places=2)
+        loc2 = loc_buf.latest_decoded()[1]
+        self.assertAlmostEqual(float(loc2[0]), 1.0, places=2)
+        self.assertAlmostEqual(float(loc2[2]), 15.5, places=2)
 
     def test_dbc_ruleset_parser(self) -> None:
         dbc_text = """

@@ -71,6 +71,34 @@ def pack_bits_be(fields: Iterable[Tuple[int, int, int]]) -> bytes:
     return u64.to_bytes(8, byteorder="big", signed=False)
 
 
+def extract_bits_le_uint(data: bytes, start_bit: int, length: int) -> int:
+    """Extract unsigned integer using Intel little-endian bit indexing (bit 0 = LSB of byte 0, DBC `@1+`)."""
+    if length <= 0 or start_bit < 0 or (start_bit + length) > 64:
+        raise ValueError(f"Invalid bit slice start={start_bit}, length={length}")
+    padded = bytes(data[:8]).ljust(8, b"\x00")
+    u64 = int.from_bytes(padded, byteorder="little", signed=False)
+    mask = (1 << length) - 1
+    return (u64 >> start_bit) & mask
+
+
+def extract_bits_le_sint(data: bytes, start_bit: int, length: int) -> int:
+    """Extract two's-complement signed integer using Intel little-endian bit indexing (DBC `@1-`)."""
+    raw = extract_bits_le_uint(data, start_bit, length)
+    sign_bit = 1 << (length - 1)
+    if raw & sign_bit:
+        return raw - (1 << length)
+    return raw
+
+
+def pack_bits_le(fields: Iterable[Tuple[int, int, int]]) -> bytes:
+    """Pack `(start_bit, length, int_value)` tuples into an 8-byte Intel little-endian CAN payload."""
+    u64 = 0
+    for start_bit, length, val in fields:
+        mask = (1 << length) - 1
+        u64 |= (int(val) & mask) << start_bit
+    return u64.to_bytes(8, byteorder="little", signed=False)
+
+
 @dataclass
 class DbcSignalRule:
     name: str

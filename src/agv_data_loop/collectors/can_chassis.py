@@ -273,7 +273,14 @@ class ChassisCanCollector(BaseCollector):
                     push_chassis = True
 
                 elif can_id == 0x204:
-                    height_raw_mm = struct.unpack_from("<i", payload, 1)[0]
+                    # Physical VCU emits signed int16 height in bytes 1..2 with bytes 3..4 zero-padded
+                    # (e.g. -6 mm arrives as `FA FF 00 00`, which `<i` would misread as +65530 mm).
+                    # Fall back to int32 only when the high word carries a genuine non-0x0000/0xFFFF value.
+                    raw_hi = struct.unpack_from("<H", payload, 3)[0]
+                    if raw_hi in (0x0000, 0xFFFF):
+                        height_raw_mm = struct.unpack_from("<h", payload, 1)[0]
+                    else:
+                        height_raw_mm = struct.unpack_from("<i", payload, 1)[0]
                     self._fork_height_m = (height_raw_mm - self.cfg.fork_wheel_offset_mm) * 0.001
                     self._pitch_deg = float(struct.unpack_from("<h", payload, 5)[0])
                     push_arm = True

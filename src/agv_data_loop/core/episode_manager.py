@@ -14,6 +14,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 import numpy as np
 
 from ..catalog.sqlite_store import normalize_tags
+from ..collectors.raw_can_recorder import RawCanSidecarCollector
 from ..config import AppConfig
 from ..uploader.base import compute_dir_size
 from .aligner import AlignedFrame
@@ -41,6 +42,7 @@ SCHEMA_UNITS = {
     "localization": "[map_x_m, map_y_m, map_z_m, yaw_deg, speed_mps]",
     "lidars": "CSR variable-length [x_m, y_m, z_m, intensity] float16/float32",
     "raw_streams": "native-rate CAN/INS streams (timestamps float64 + data float32 + chassis context int8)",
+    "raw_can": "lossless unfiltered SocketCAN frames per channel (timestamps float64, can_id uint32, dlc uint8, data uint8[8])",
 }
 
 
@@ -57,6 +59,8 @@ class ActiveEpisodeRecorder:
         tags: Optional[Sequence[str]] = None,
         state_buffers: Optional[Dict[str, SensorRingBuffer]] = None,
         initial_raw_cursors: Optional[Dict[str, int]] = None,
+        raw_can_collector: Optional[RawCanSidecarCollector] = None,
+        initial_raw_can_cursors: Optional[Dict[str, int]] = None,
         base_dir: Optional[Path] = None,
         task_provider: Optional[Callable[[Optional[float]], Dict[str, Any]]] = None,
     ) -> None:
@@ -67,6 +71,7 @@ class ActiveEpisodeRecorder:
         self.cfg = cfg
         self.base_dir = base_dir
         self.task_provider = task_provider
+        self.record_mode = str(cfg.alignment.record_mode or "full").strip().lower()
         self.lidar_dtype = str(cfg.alignment.lidar_dtype or "float16").strip().lower()
         self.operator_note = str(operator_note or "").strip()[:120]
         self.tags = normalize_tags(tags)
@@ -98,7 +103,7 @@ class ActiveEpisodeRecorder:
                 self.enabled_states.append("localization")
 
         self.enabled_cameras = cfg.enabled_cameras()
-        self.enabled_lidars = cfg.enabled_lidars()
+        self.enabled_lidars = cfg.active_lidars()
 
         self.context_tracker = DrivingContextTracker(
             rate_hz=cfg.alignment.rate_hz,
@@ -114,6 +119,21 @@ class ActiveEpisodeRecorder:
             elif sname in self._state_buffers:
                 self._raw_cursors[sname] = self._state_buffers[sname].latest_seq()
 
+        self._raw_can_collector: Optional[RawCanSidecarCollector] = (
+            raw_can_collector if cfg.alignment.enable_raw_can else None
+        )
+        self._raw_can_cursors: Dict[str, int] = {}
+        raw_can_specs: List[Dict[str, Any]] = []
+        if self._raw_can_collector is not None:
+            raw_can_specs = self._raw_can_collector.channel_specs_list()
+            latest_can = self._raw_can_collector.latest_cursors()
+            for spec in raw_can_specs:
+                ch = str(spec["channel"])
+                if initial_raw_can_cursors is not None and ch in initial_raw_can_cursors:
+                    self._raw_can_cursors[ch] = int(initial_raw_can_cursors[ch])
+                else:
+                    self._raw_can_cursors[ch] = int(latest_can.get(ch, 0))
+
         self.zarr_writer = EpisodeZarrWriter(
             zarr_path=self.staging_dir / "data.zarr",
             enabled_states=self.enabled_states,
@@ -124,10 +144,12 @@ class ActiveEpisodeRecorder:
                 "episode_id": self.episode_id,
                 "vehicle_id": cfg.vehicle_id,
                 "rate_hz": cfg.alignment.rate_hz,
+                "record_mode": self.record_mode,
                 "lidar_dtype": self.lidar_dtype,
             },
             enable_raw_streams=cfg.alignment.enable_raw_streams,
             lidar_dtype=self.lidar_dtype,
+            raw_can_channels=raw_can_specs,
         )
 
         self.video_writers: Dict[str, Any] = {}
@@ -175,9 +197,17 @@ class ActiveEpisodeRecorder:
     def drain_raw_streams(self, detach_buffers: bool = False) -> None:
         """Flush buffered native-rate CAN/INS samples since episode start/last drain into raw_streams."""
         if not self.cfg.alignment.enable_raw_streams:
-            if detach_buffers:
-                with self._raw_lock:
+            with self._raw_lock:
+                if detach_buffers:
                     self._state_buffers = {}
+                if self._raw_can_collector is not None:
+                    drained, next_cursors = self._raw_can_collector.drain_since(self._raw_can_cursors)
+                    self._raw_can_cursors = next_cursors
+                    for ch, frames in drained.items():
+                        if frames:
+                            self.zarr_writer.append_raw_can_frames(ch, frames)
+                    if detach_buffers:
+                        self._raw_can_collector = None
             return
         with self._raw_lock:
             for sname, buf in self._state_buffers.items():
@@ -192,6 +222,14 @@ class ActiveEpisodeRecorder:
                     )
             if detach_buffers:
                 self._state_buffers = {}
+            if self._raw_can_collector is not None:
+                drained, next_cursors = self._raw_can_collector.drain_since(self._raw_can_cursors)
+                self._raw_can_cursors = next_cursors
+                for ch, frames in drained.items():
+                    if frames:
+                        self.zarr_writer.append_raw_can_frames(ch, frames)
+                if detach_buffers:
+                    self._raw_can_collector = None
 
     def record_aligned_frame(self, frame: AlignedFrame) -> None:
         if self.first_slot_time is None:
@@ -259,7 +297,12 @@ class ActiveEpisodeRecorder:
             v_item = frame.sensors.get(cam.name)
             rgb = v_item.data if v_item is not None else None
             self.video_writers[cam.name].submit_frame(rgb)
-            if v_item is not None and v_item.status == "new" and rgb is not None:
+            if (
+                v_item is not None
+                and v_item.status == "new"
+                and rgb is not None
+                and str(cam.source).strip().lower() != "mock_black"
+            ):
                 native_new_frames[cam.name] = rgb
 
         if native_new_frames:
@@ -287,6 +330,8 @@ class ActiveEpisodeRecorder:
 
         ctx_summary = self.context_tracker.summary()
         raw_counts = dict(self.zarr_writer.raw_stream_counts)
+        raw_can_meta = self.zarr_writer.raw_can_summary()
+        raw_can_counts = dict(self.zarr_writer.raw_can_counts)
         start_t = float(self.first_slot_time or self.created_at)
         end_t = float(self.last_slot_time or time.time())
         duration = round(max(0.0, end_t - start_t), 4)
@@ -302,11 +347,22 @@ class ActiveEpisodeRecorder:
         units_meta = dict(SCHEMA_UNITS)
         units_meta["lidars"] = f"CSR variable-length [x_m, y_m, z_m, intensity] {self.lidar_dtype}"
 
+        recorded_sensor_names = (
+            set(self.enabled_states)
+            | {c.name for c in self.enabled_cameras}
+            | {l.name for l in self.enabled_lidars}
+        )
+        filtered_align_stats = {
+            k: v for k, v in alignment_stats.items() if k in recorded_sensor_names
+        }
+
         metadata = {
             "schema_version": "agv_data_loop_v1",
             "episode_id": self.episode_id,
             "vehicle_id": self.cfg.vehicle_id,
             "profile_name": self.cfg.profile_name,
+            "record_mode": self.record_mode,
+            "vla_only": self.record_mode == "vla_only",
             "start_time": start_t,
             "end_time": end_t,
             "duration_s": duration,
@@ -319,12 +375,15 @@ class ActiveEpisodeRecorder:
             "calibration_file": "calibration.json",
             "enabled_states": self.enabled_states,
             "enabled_cameras": [c.name for c in self.enabled_cameras],
+            "camera_sources": {c.name: c.source for c in self.enabled_cameras},
             "enabled_lidars": [l.name for l in self.enabled_lidars],
             "units": units_meta,
             "context": ctx_summary,
             "task_context": task_context,
-            "alignment_stats": alignment_stats,
+            "alignment_stats": filtered_align_stats,
             "raw_stream_counts": raw_counts,
+            "raw_can": raw_can_meta,
+            "raw_can_counts": raw_can_counts,
             "video_encoding": video_reports,
             "keyframes": keyframe_report,
         }
@@ -357,6 +416,7 @@ class ActiveEpisodeRecorder:
             "tags": self.tags,
             "operator_note": self.operator_note,
             "raw_stream_counts": raw_counts,
+            "raw_can_counts": raw_can_counts,
             "valid_status": "VALID" if val_report.valid else "INVALID",
             "valid_errors": val_report.errors,
             "upload_status": "PENDING" if val_report.valid else "SKIPPED",
@@ -365,6 +425,7 @@ class ActiveEpisodeRecorder:
                 "videos": video_reports,
                 "segments": ctx_summary["segments"],
                 "raw_streams": raw_counts,
+                "raw_can": raw_can_counts,
             },
             "events": ctx_summary["events"],
             "validation": val_report.to_dict(),

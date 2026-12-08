@@ -43,7 +43,10 @@ def discover_perception_workspaces(base_dir: Optional[Path] = None) -> List[Dict
         resolved_base = base_dir.resolve()
         # 1. Bundled standalone sensor driver workspace inside agv_data_loop
         candidates.append(resolved_base / "driver_ws")
-        # 2. Legacy parent workspace fallback (e.g. <ws>/tools/agv_data_loop -> <ws>)
+        # 2. Sibling vehicle workspaces next to agv_data_loop (e.g. /media/.../Zcm_Flip_Agv)
+        for sib in ("Zcm_Flip_Agv", "Zcm_High_Lift_Agv", "Cotton_Agv", "ros2_ws"):
+            candidates.append(resolved_base.parent / sib)
+        # 3. Legacy parent workspace fallback (e.g. <ws>/tools/agv_data_loop -> <ws>)
         candidates.append(resolved_base.parent.parent)
 
     proj_root = find_project_root()
@@ -55,6 +58,7 @@ def discover_perception_workspaces(base_dir: Optional[Path] = None) -> List[Dict
             continue
         for preferred in (
             "agv_data_loop/driver_ws",
+            "Zcm_Flip_Agv",
             "Zcm_High_Lift_Agv",
             "Cotton_Agv",
             "ros2_ws",
@@ -352,9 +356,16 @@ class PerceptionLauncher:
             )
             return {"ok": False, "message": hint}
 
-        need_ros_lidar = any(l.source == "ros2" for l in self.cfg.enabled_lidars())
+        need_ros_lidar = any(l.source == "ros2" for l in self.cfg.active_lidars())
         need_ros_cam = any(c.source == "ros2" for c in self.cfg.enabled_cameras())
         if not need_ros_lidar and not need_ros_cam:
+            if self.cfg.alignment.record_mode == "vla_only":
+                return {
+                    "ok": True,
+                    "started": [],
+                    "skipped": [],
+                    "message": "当前处于【仅采 VLA】模式且未启用 ROS2 相机，无需启动 ROS2 感知节点。",
+                }
             return {
                 "ok": False,
                 "message": "当前配置中没有启用 source: 'ros2' 的相机或雷达，无需启动 ROS2 感知节点。",

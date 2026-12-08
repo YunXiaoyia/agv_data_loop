@@ -249,6 +249,7 @@ class EpisodeZarrWriter:
         attrs: Optional[Dict[str, Any]] = None,
         enable_raw_streams: bool = True,
         lidar_dtype: str = "float16",
+        raw_can_channels: Optional[Sequence[Dict[str, Any]]] = None,
     ) -> None:
         self.zarr_path = Path(zarr_path)
         self.enabled_states = list(enabled_states)
@@ -325,6 +326,57 @@ class EpisodeZarrWriter:
                 self._raw_batch_ts[sname] = []
                 self._raw_batch_data[sname] = []
 
+        # Optional lossless unfiltered SocketCAN sidecar (`data.zarr/raw_can/<channel>`)
+        self._raw_can_specs: Dict[str, Dict[str, Any]] = {}
+        self._raw_can_ts_writers: Dict[str, _ChunkedZarrV2ArrayWriter] = {}
+        self._raw_can_id_writers: Dict[str, _ChunkedZarrV2ArrayWriter] = {}
+        self._raw_can_dlc_writers: Dict[str, _ChunkedZarrV2ArrayWriter] = {}
+        self._raw_can_data_writers: Dict[str, _ChunkedZarrV2ArrayWriter] = {}
+        self.raw_can_counts: Dict[str, int] = {}
+        self._raw_can_unique_ids: Dict[str, set] = {}
+        self._raw_can_batch_ts: Dict[str, List[float]] = {}
+        self._raw_can_batch_id: Dict[str, List[int]] = {}
+        self._raw_can_batch_dlc: Dict[str, List[int]] = {}
+        self._raw_can_batch_data: Dict[str, List[bytes]] = {}
+
+        if raw_can_channels:
+            raw_can_root = self.zarr_path / "raw_can"
+            _ensure_zgroup(raw_can_root, attrs={"format": "socketcan_raw_v1", "unfiltered": True})
+            for spec in raw_can_channels:
+                ch = str(spec.get("channel") or "").strip()
+                if not ch or ch in self._raw_can_specs:
+                    continue
+                self._raw_can_specs[ch] = dict(spec)
+                cdir = raw_can_root / ch
+                _ensure_zgroup(
+                    cdir,
+                    attrs={
+                        "channel": ch,
+                        "roles": list(spec.get("roles", [])),
+                        "bitrate": int(spec.get("bitrate", 0)),
+                        "protocol": str(spec.get("protocol", "")),
+                        "unfiltered": True,
+                    },
+                )
+                self._raw_can_ts_writers[ch] = _ChunkedZarrV2ArrayWriter(
+                    cdir / "timestamps", dtype=np.float64, row_width=None, chunk_rows=4096
+                )
+                self._raw_can_id_writers[ch] = _ChunkedZarrV2ArrayWriter(
+                    cdir / "can_id", dtype=np.uint32, row_width=None, chunk_rows=4096
+                )
+                self._raw_can_dlc_writers[ch] = _ChunkedZarrV2ArrayWriter(
+                    cdir / "dlc", dtype=np.uint8, row_width=None, chunk_rows=4096
+                )
+                self._raw_can_data_writers[ch] = _ChunkedZarrV2ArrayWriter(
+                    cdir / "data", dtype=np.uint8, row_width=8, chunk_rows=4096
+                )
+                self.raw_can_counts[ch] = 0
+                self._raw_can_unique_ids[ch] = set()
+                self._raw_can_batch_ts[ch] = []
+                self._raw_can_batch_id[ch] = []
+                self._raw_can_batch_dlc[ch] = []
+                self._raw_can_batch_data[ch] = []
+
         self._batch_ts: List[float] = []
         self._batch_states: Dict[str, List[np.ndarray]] = {s: [] for s in self.enabled_states}
         self._batch_lidar_pts: Dict[str, List[np.ndarray]] = {l: [] for l in self.lidar_names}
@@ -361,6 +413,10 @@ class EpisodeZarrWriter:
         raw_ts: Dict[str, List[float]] = payload["raw_ts"]
         raw_data: Dict[str, List[np.ndarray]] = payload["raw_data"]
         raw_ctx: List[List[int]] = payload["raw_ctx"]
+        raw_can_ts: Dict[str, List[float]] = payload.get("raw_can_ts") or {}
+        raw_can_id: Dict[str, List[int]] = payload.get("raw_can_id") or {}
+        raw_can_dlc: Dict[str, List[int]] = payload.get("raw_can_dlc") or {}
+        raw_can_data: Dict[str, List[bytes]] = payload.get("raw_can_data") or {}
 
         if batch_ts:
             self._ts_writer.append_rows(np.asarray(batch_ts, dtype=np.float64))
@@ -399,10 +455,29 @@ class EpisodeZarrWriter:
                         )
                         self._raw_chassis_ctx_writer.flush()
 
+        for ch, ts_writer in self._raw_can_ts_writers.items():
+            ts_list = raw_can_ts.get(ch)
+            if ts_list:
+                ts_writer.append_rows(np.asarray(ts_list, dtype=np.float64))
+                ts_writer.flush()
+                self._raw_can_id_writers[ch].append_rows(
+                    np.asarray(raw_can_id[ch], dtype=np.uint32)
+                )
+                self._raw_can_id_writers[ch].flush()
+                self._raw_can_dlc_writers[ch].append_rows(
+                    np.asarray(raw_can_dlc[ch], dtype=np.uint8)
+                )
+                self._raw_can_dlc_writers[ch].flush()
+                buf_bytes = b"".join(raw_can_data[ch])
+                arr_u8 = np.frombuffer(buf_bytes, dtype=np.uint8).reshape(-1, 8)
+                self._raw_can_data_writers[ch].append_rows(arr_u8)
+                self._raw_can_data_writers[ch].flush()
+
     def _enqueue_current_batches(self) -> None:
         has_aligned = self._unflushed_frames > 0
         has_raw = self.enable_raw_streams and any(self._raw_batch_ts[s] for s in self._raw_batch_ts)
-        if not has_aligned and not has_raw:
+        has_raw_can = any(self._raw_can_batch_ts[ch] for ch in self._raw_can_batch_ts)
+        if not has_aligned and not has_raw and not has_raw_can:
             return
 
         payload = {
@@ -413,6 +488,10 @@ class EpisodeZarrWriter:
             "raw_ts": self._raw_batch_ts,
             "raw_data": self._raw_batch_data,
             "raw_ctx": self._raw_batch_chassis_ctx,
+            "raw_can_ts": self._raw_can_batch_ts,
+            "raw_can_id": self._raw_can_batch_id,
+            "raw_can_dlc": self._raw_can_batch_dlc,
+            "raw_can_data": self._raw_can_batch_data,
         }
         self._batch_ts = []
         self._batch_states = {s: [] for s in self.enabled_states}
@@ -421,6 +500,10 @@ class EpisodeZarrWriter:
         self._raw_batch_ts = {s: [] for s in self._raw_ts_writers}
         self._raw_batch_data = {s: [] for s in self._raw_data_writers}
         self._raw_batch_chassis_ctx = []
+        self._raw_can_batch_ts = {ch: [] for ch in self._raw_can_ts_writers}
+        self._raw_can_batch_id = {ch: [] for ch in self._raw_can_id_writers}
+        self._raw_can_batch_dlc = {ch: [] for ch in self._raw_can_dlc_writers}
+        self._raw_can_batch_data = {ch: [] for ch in self._raw_can_data_writers}
         self._unflushed_frames = 0
 
         self._io_queue.put(payload)
@@ -478,6 +561,75 @@ class EpisodeZarrWriter:
                 self._raw_data_writers[sname].flush()
                 if sname == "chassis" and self._raw_chassis_ctx_writer is not None:
                     self._raw_chassis_ctx_writer.flush()
+
+    def append_raw_can_frames(
+        self, channel: str, frames: Sequence[Tuple[float, int, int, bytes]]
+    ) -> None:
+        """Buffer lossless unfiltered SocketCAN frames for `data.zarr/raw_can/<channel>`."""
+        if self._closed or channel not in self._raw_can_ts_writers or not frames:
+            return
+        b_ts = self._raw_can_batch_ts[channel]
+        b_id = self._raw_can_batch_id[channel]
+        b_dlc = self._raw_can_batch_dlc[channel]
+        b_data = self._raw_can_batch_data[channel]
+        uniq = self._raw_can_unique_ids[channel]
+        for ts, cid, dlc, data8 in frames:
+            b_ts.append(float(ts))
+            cid_u32 = int(cid) & 0xFFFFFFFF
+            b_id.append(cid_u32)
+            b_dlc.append(min(8, max(0, int(dlc))))
+            b_data.append(data8 if len(data8) == 8 else bytes(data8[:8]).ljust(8, b"\x00"))
+            uniq.add(cid_u32)
+        self.raw_can_counts[channel] += len(frames)
+
+    def flush_raw_can(self, force_empty_headers: bool = False) -> None:
+        for ch, ts_writer in self._raw_can_ts_writers.items():
+            ts_list = self._raw_can_batch_ts[ch]
+            if ts_list:
+                ts_writer.append_rows(np.asarray(ts_list, dtype=np.float64))
+                ts_writer.flush()
+                ts_list.clear()
+
+                self._raw_can_id_writers[ch].append_rows(
+                    np.asarray(self._raw_can_batch_id[ch], dtype=np.uint32)
+                )
+                self._raw_can_id_writers[ch].flush()
+                self._raw_can_batch_id[ch].clear()
+
+                self._raw_can_dlc_writers[ch].append_rows(
+                    np.asarray(self._raw_can_batch_dlc[ch], dtype=np.uint8)
+                )
+                self._raw_can_dlc_writers[ch].flush()
+                self._raw_can_batch_dlc[ch].clear()
+
+                buf_bytes = b"".join(self._raw_can_batch_data[ch])
+                arr_u8 = np.frombuffer(buf_bytes, dtype=np.uint8).reshape(-1, 8)
+                self._raw_can_data_writers[ch].append_rows(arr_u8)
+                self._raw_can_data_writers[ch].flush()
+                self._raw_can_batch_data[ch].clear()
+            elif force_empty_headers and ts_writer.total_rows == 0:
+                ts_writer.flush()
+                self._raw_can_id_writers[ch].flush()
+                self._raw_can_dlc_writers[ch].flush()
+                self._raw_can_data_writers[ch].flush()
+
+    def raw_can_summary(self) -> Dict[str, Any]:
+        if not self._raw_can_specs:
+            return {"enabled": False, "channels": {}, "total_frames": 0}
+        channels_info: Dict[str, Any] = {}
+        total = 0
+        for ch, spec in self._raw_can_specs.items():
+            cnt = int(self.raw_can_counts.get(ch, 0))
+            total += cnt
+            uids = sorted(self._raw_can_unique_ids.get(ch, set()))
+            channels_info[ch] = {
+                "roles": list(spec.get("roles", [])),
+                "bitrate": int(spec.get("bitrate", 0)),
+                "protocol": str(spec.get("protocol", "")),
+                "frames": cnt,
+                "unique_ids": [f"0x{cid:03X}" for cid in uids],
+            }
+        return {"enabled": True, "unfiltered": True, "channels": channels_info, "total_frames": total}
 
     def append_frame(
         self,
@@ -550,6 +702,7 @@ class EpisodeZarrWriter:
                 self._lidar_len_writers[lname].flush()
                 self._lidar_data_writers[lname].flush()
         self.flush_raw_streams(force_empty_headers=True)
+        self.flush_raw_can(force_empty_headers=True)
         if context_arrays is not None:
             self.write_context_arrays(context_arrays)
         self._closed = True

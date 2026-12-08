@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 import threading
 import time
-from typing import Any, Dict, Sequence
+from typing import Any, Dict, Optional, Sequence
 
 import numpy as np
 
@@ -22,6 +22,7 @@ from .can_chassis import (
     encode_jiabao_frames,
 )
 from .can_ins_rtk import InsRtkCanCollector, encode_huace_frames
+from .raw_can_recorder import RawCanSidecarCollector
 from .ros2_std_bridge import format_decision_task_instruction
 
 
@@ -88,6 +89,7 @@ class SimVehicleCollector(BaseCollector):
         lidars: Sequence[LidarSpec],
         camera_buffers: Dict[str, SensorRingBuffer],
         lidar_buffers: Dict[str, SensorRingBuffer],
+        raw_can_collector: Optional[RawCanSidecarCollector] = None,
     ) -> None:
         self.chassis_collector = chassis_collector
         self.ins_collector = ins_collector
@@ -95,6 +97,7 @@ class SimVehicleCollector(BaseCollector):
         self.lidars = [l for l in lidars if l.enabled]
         self.camera_buffers = camera_buffers
         self.lidar_buffers = lidar_buffers
+        self.raw_can_collector = raw_can_collector
 
         self._stop_evt = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -166,6 +169,10 @@ class SimVehicleCollector(BaseCollector):
                 )
                 for cid, payload in c_frames:
                     self.chassis_collector.process_can_frame(cid, payload, now)
+                    if self.raw_can_collector is not None:
+                        self.raw_can_collector.ingest_frame(
+                            self.chassis_collector.cfg.channel, cid, payload, now
+                        )
 
                 # Upper-controller wire-control commands are only present on CAN when drive_mode == 1
                 if drive_mode == 1:
@@ -191,11 +198,16 @@ class SimVehicleCollector(BaseCollector):
                     )
                     for cid, payload in cmd_frames:
                         self.chassis_collector.process_can_frame(cid, payload, now)
+                        if self.raw_can_collector is not None:
+                            self.raw_can_collector.ingest_frame(
+                                self.chassis_collector.cfg.channel, cid, payload, now
+                            )
 
             if self.ins_collector is not None:
                 heading = (90.0 + 15.0 * math.sin(elapsed * 0.3)) % 360.0
                 dlat = (elapsed * 0.5 * 1e-5) * math.cos(math.radians(heading))
                 dlon = (elapsed * 0.5 * 1e-5) * math.sin(math.radians(heading))
+                ins_le = str(self.ins_collector.cfg.protocol).strip().lower() == "huace_ins_le"
                 ins_frames = encode_huace_frames(
                     lat_deg=lat0 + dlat,
                     lon_deg=lon0 + dlon,
@@ -210,9 +222,14 @@ class SimVehicleCollector(BaseCollector):
                     system_state=4,
                     sats_used=29,
                     unix_ts=now,
+                    little_endian=ins_le,
                 )
                 for cid, payload in ins_frames:
                     self.ins_collector.process_can_frame(cid, payload, now)
+                    if self.raw_can_collector is not None:
+                        self.raw_can_collector.ingest_frame(
+                            self.ins_collector.cfg.channel, cid, payload, now
+                        )
 
             # 2. Push simulated camera frames at ~15Hz (using lazy renderer closure!)
             if now - last_cam_t >= (1.0 / 15.0):

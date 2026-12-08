@@ -278,6 +278,49 @@ def validate_episode(episode_dir: Path | str) -> ValidationReport:
                 errors.append(f"Failed reading raw_streams/{sname}: {exc}")
         details["raw_streams"] = raw_details
 
+    # 8. Validate optional lossless unfiltered raw CAN sidecar (data.zarr/raw_can) when present
+    raw_can_dir = zarr_dir / "raw_can"
+    if raw_can_dir.exists():
+        raw_can_details: Dict[str, int] = {}
+        rc_meta_channels = (meta.get("raw_can") or {}).get("channels") or {}
+        ch_names = sorted(
+            {p.name for p in raw_can_dir.iterdir() if p.is_dir() and not p.name.startswith(".")}
+            | set(rc_meta_channels.keys())
+        )
+        for ch in ch_names:
+            cdir = raw_can_dir / ch
+            if not cdir.is_dir():
+                errors.append(f"Missing raw_can channel group data.zarr/raw_can/{ch}")
+                continue
+            try:
+                cts = read_zarr_array(cdir / "timestamps")
+                cids = read_zarr_array(cdir / "can_id")
+                cdlc = read_zarr_array(cdir / "dlc")
+                cdata = read_zarr_array(cdir / "data")
+                n_can = int(cts.shape[0]) if cts.ndim == 1 else -1
+                if cts.ndim != 1:
+                    errors.append(f"raw_can/{ch}/timestamps invalid shape {cts.shape}")
+                elif n_can > 0 and not np.all(np.isfinite(cts)):
+                    errors.append(f"raw_can/{ch}/timestamps contains NaN or Inf")
+                elif n_can >= 2 and not np.all(np.diff(cts) >= 0):
+                    errors.append(f"raw_can/{ch}/timestamps not monotonic non-decreasing")
+                if cids.shape != (max(0, n_can),):
+                    errors.append(f"raw_can/{ch}/can_id shape {cids.shape} != ({n_can},)")
+                if cdlc.shape != (max(0, n_can),):
+                    errors.append(f"raw_can/{ch}/dlc shape {cdlc.shape} != ({n_can},)")
+                elif n_can > 0 and np.any(cdlc > 8):
+                    errors.append(f"raw_can/{ch}/dlc contains values > 8")
+                if cdata.shape != (max(0, n_can), 8):
+                    errors.append(f"raw_can/{ch}/data shape {cdata.shape} != ({n_can}, 8)")
+                if ch in rc_meta_channels and n_can != int(rc_meta_channels[ch].get("frames", n_can)):
+                    errors.append(
+                        f"raw_can/{ch} count {n_can} != metadata {rc_meta_channels[ch].get('frames')}"
+                    )
+                raw_can_details[ch] = max(0, n_can)
+            except Exception as exc:
+                errors.append(f"Failed reading raw_can/{ch}: {exc}")
+        details["raw_can"] = raw_can_details
+
     return ValidationReport(
         valid=len(errors) == 0,
         episode_dir=str(ep_path),
