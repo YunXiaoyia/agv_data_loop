@@ -299,12 +299,13 @@ class Ros2StdBridgeCollector(BaseCollector):
         on_demand: bool = True,
         preserve_native_resolution: bool = True,
         extra_workspaces: Optional[Sequence[Path]] = None,
+        extra_probe_topics: Optional[Dict[str, str]] = None,
     ) -> None:
         self.ros2_rmw = ros2_rmw
         self.cameras = [c for c in cameras if c.enabled and c.source == "ros2"]
         self.lidars = [l for l in lidars if l.enabled and l.source == "ros2"]
-        self.camera_buffers = camera_buffers
-        self.lidar_buffers = lidar_buffers
+        self.camera_buffers = dict(camera_buffers)
+        self.lidar_buffers = dict(lidar_buffers)
         self.on_demand = bool(on_demand)
         self.preserve_native_resolution = bool(preserve_native_resolution)
         self.extra_workspaces = [Path(p) for p in (extra_workspaces or ())]
@@ -317,6 +318,8 @@ class Ros2StdBridgeCollector(BaseCollector):
         self._record_lidars: bool = True
         self._preview_until: Dict[str, float] = {}
         self._topic_publishers: Dict[str, int] = {}
+        self._topic_publishers_by_path: Dict[str, int] = {}
+        self._extra_probe_topics: Dict[str, str] = dict(extra_probe_topics or {})
         self._topic_by_sensor: Dict[str, str] = {c.name: c.topic for c in self.cameras}
         self._topic_by_sensor.update({l.name: l.topic for l in self.lidars})
         self._latest_task: Optional[Dict[str, Any]] = None
@@ -327,6 +330,36 @@ class Ros2StdBridgeCollector(BaseCollector):
         self.available: bool = False
         self.active_qos: Dict[str, str] = {}
         self.last_error: str = ""
+
+    def reconfigure_cameras(
+        self,
+        cameras: Sequence[CameraSpec],
+        camera_buffers: Dict[str, SensorRingBuffer],
+        extra_probe_topics: Optional[Dict[str, str]] = None,
+        wait_sync_s: float = 0.5,
+    ) -> None:
+        """Hot-update subscribed ROS2 cameras in place without shutting down the rclpy context."""
+        new_cams = [c for c in cameras if c.enabled and c.source == "ros2"]
+        valid_names = {c.name for c in new_cams}
+        with self._state_lock:
+            self.cameras = new_cams
+            self.camera_buffers = dict(camera_buffers)
+            if extra_probe_topics is not None:
+                self._extra_probe_topics = dict(extra_probe_topics)
+            self._topic_by_sensor = {c.name: c.topic for c in self.cameras}
+            self._topic_by_sensor.update({l.name: l.topic for l in self.lidars})
+            for k in list(self._preview_until.keys()):
+                if k not in valid_names:
+                    self._preview_until.pop(k, None)
+        self._sync_evt.clear()
+        self._wake_evt.set()
+        if self._thread is not None and self._thread.is_alive() and wait_sync_s > 0:
+            self._sync_evt.wait(timeout=wait_sync_s)
+
+    def get_advertised_topic_counts(self) -> Dict[str, int]:
+        """Return latest publisher counts keyed by ROS2 topic path."""
+        with self._state_lock:
+            return dict(self._topic_publishers_by_path)
 
     def set_recording_active(
         self,
@@ -342,15 +375,17 @@ class Ros2StdBridgeCollector(BaseCollector):
         """
         target = True if not self.on_demand else bool(active)
         want_lidars = bool(include_lidars)
-        cam_seq_before: Dict[str, int] = {
-            c.name: self.camera_buffers[c.name].latest_seq() for c in self.cameras
-        }
         with self._state_lock:
+            cam_names = [c.name for c in self.cameras]
+            cam_bufs = dict(self.camera_buffers)
+            cam_seq_before: Dict[str, int] = {
+                cname: cam_bufs[cname].latest_seq() for cname in cam_names if cname in cam_bufs
+            }
             changed = (self._recording_active != target) or (self._record_lidars != want_lidars)
             self._recording_active = target
             self._record_lidars = want_lidars
             advertised_cams = [
-                c.name for c in self.cameras if self._topic_publishers.get(c.name, 0) > 0
+                cname for cname in cam_names if self._topic_publishers.get(cname, 0) > 0
             ]
         if changed:
             self._sync_evt.clear()
@@ -365,16 +400,18 @@ class Ros2StdBridgeCollector(BaseCollector):
             and wait_first_frame_s > 0
             and self._thread is not None
             and self._thread.is_alive()
-            and self.cameras
+            and cam_names
         ):
             # Wait for advertised cameras (or all enabled cameras if graph hasn't probed yet)
-            wait_targets = advertised_cams if advertised_cams else [c.name for c in self.cameras]
+            wait_targets = advertised_cams if advertised_cams else cam_names
             deadline = time.monotonic() + float(wait_first_frame_s)
             while time.monotonic() < deadline and not self._stop_evt.is_set():
                 now_wall = time.time()
                 all_ready = True
                 for cname in wait_targets:
-                    buf = self.camera_buffers[cname]
+                    buf = cam_bufs.get(cname)
+                    if buf is None:
+                        continue
                     latest = buf.latest_sample()
                     has_new = (
                         latest is not None
@@ -515,6 +552,7 @@ class Ros2StdBridgeCollector(BaseCollector):
             self.last_error = ""
 
             subs: Dict[str, Any] = {}
+            sub_topics: Dict[str, str] = {}
             aux_subs: List[Any] = []
             aux_qos = QoSProfile(
                 history=HistoryPolicy.KEEP_LAST,
@@ -547,7 +585,6 @@ class Ros2StdBridgeCollector(BaseCollector):
                     )
                 except Exception:
                     pass
-            cam_by_name = {c.name: c for c in self.cameras}
             lid_by_name = {l.name: l for l in self.lidars}
 
             def resolve_qos(topic: str) -> Tuple[Any, str, int]:
@@ -624,19 +661,32 @@ class Ros2StdBridgeCollector(BaseCollector):
                 return _cb
 
             def probe_advertised_topics() -> None:
+                with self._state_lock:
+                    sensor_topics = dict(self._topic_by_sensor)
+                    extra_topics = dict(self._extra_probe_topics)
                 counts: Dict[str, int] = {}
-                for sname, topic in self._topic_by_sensor.items():
+                by_path: Dict[str, int] = {}
+                all_paths = set(sensor_topics.values()) | set(extra_topics.values())
+                for topic in all_paths:
+                    if not topic:
+                        continue
                     try:
                         infos = node.get_publishers_info_by_topic(topic)
-                        counts[sname] = len(infos) if infos else 0
+                        by_path[topic] = len(infos) if infos else 0
                     except Exception:
-                        counts[sname] = 0
+                        by_path[topic] = 0
+                for sname, topic in sensor_topics.items():
+                    counts[sname] = by_path.get(topic, 0)
                 with self._state_lock:
                     self._topic_publishers = counts
+                    self._topic_publishers_by_path = by_path
 
             def sync_subscriptions(check_qos: bool = False) -> None:
                 want_cams, want_lids = self.desired_active_sensors()
                 want_all = want_cams | want_lids
+                with self._state_lock:
+                    cam_by_name = {c.name: c for c in self.cameras}
+                    cam_bufs = dict(self.camera_buffers)
 
                 # 1. Tear down any subscriptions no longer needed and free heavy raw buffers
                 for sname in list(subs.keys()):
@@ -645,31 +695,38 @@ class Ros2StdBridgeCollector(BaseCollector):
                             node.destroy_subscription(subs.pop(sname))
                         except Exception:
                             subs.pop(sname, None)
+                        sub_topics.pop(sname, None)
                         with self._state_lock:
                             self.active_qos.pop(sname, None)
-                        if sname in self.camera_buffers:
-                            self.camera_buffers[sname].clear()
+                        if sname in cam_bufs:
+                            cam_bufs[sname].clear()
                         elif sname in self.lidar_buffers:
                             self.lidar_buffers[sname].clear()
 
-                # 2. Ensure desired camera subscriptions exist with matching QoS
+                # 2. Ensure desired camera subscriptions exist with matching QoS & topic
                 for cname in want_cams:
-                    cam = cam_by_name[cname]
-                    if cname in subs and not check_qos:
+                    cam = cam_by_name.get(cname)
+                    buf = cam_bufs.get(cname)
+                    if cam is None or buf is None:
+                        continue
+                    topic_changed = cname in subs and sub_topics.get(cname) != cam.topic
+                    if cname in subs and not check_qos and not topic_changed:
                         continue
                     qos, qos_name, pub_count = resolve_qos(cam.topic)
                     with self._state_lock:
                         self._topic_publishers[cname] = pub_count
+                        self._topic_publishers_by_path[cam.topic] = pub_count
                         cur_qos = self.active_qos.get(cname)
-                    if cname in subs and cur_qos == qos_name:
+                    if cname in subs and cur_qos == qos_name and not topic_changed:
                         continue
                     if cname in subs:
                         node.destroy_subscription(subs.pop(cname))
-                    buf = self.camera_buffers[cname]
+                        sub_topics.pop(cname, None)
                     msg_cls = CompressedImage if cam.msg_type == "CompressedImage" else Image
                     subs[cname] = node.create_subscription(
                         msg_cls, cam.topic, make_cam_cb(cam, buf), qos
                     )
+                    sub_topics[cname] = cam.topic
                     with self._state_lock:
                         self.active_qos[cname] = qos_name
 
@@ -681,15 +738,18 @@ class Ros2StdBridgeCollector(BaseCollector):
                     qos, qos_name, pub_count = resolve_qos(lid.topic)
                     with self._state_lock:
                         self._topic_publishers[lname] = pub_count
+                        self._topic_publishers_by_path[lid.topic] = pub_count
                         cur_qos = self.active_qos.get(lname)
                     if lname in subs and cur_qos == qos_name:
                         continue
                     if lname in subs:
                         node.destroy_subscription(subs.pop(lname))
+                        sub_topics.pop(lname, None)
                     buf = self.lidar_buffers[lname]
                     subs[lname] = node.create_subscription(
                         PointCloud2, lid.topic, make_lid_cb(lid, buf), qos
                     )
+                    sub_topics[lname] = lid.topic
                     with self._state_lock:
                         self.active_qos[lname] = qos_name
 

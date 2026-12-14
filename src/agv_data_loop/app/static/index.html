@@ -439,6 +439,59 @@
     .cam-box { background: #080d14; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
     .cam-box img { width: 100%; height: 145px; object-fit: cover; display: block; background: #05080d; }
     .cam-caption { padding: 6px 10px; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+    .cam-cfg-panel {
+      background: #0e1624;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 12px;
+      margin-bottom: 12px;
+      display: grid;
+      gap: 10px;
+    }
+    .cam-cfg-hdr {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .cam-cfg-list {
+      display: grid;
+      gap: 8px;
+    }
+    .cam-cfg-row {
+      display: grid;
+      grid-template-columns: minmax(150px, 1.15fr) minmax(155px, 1fr) minmax(165px, 1.15fr) minmax(120px, 0.9fr);
+      gap: 8px;
+      align-items: center;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+    @media (max-width: 860px) {
+      .cam-cfg-row { grid-template-columns: 1fr 1fr; }
+    }
+    .cam-cfg-row select, .cam-cfg-row input[type="text"] {
+      padding: 5px 8px;
+      font-size: 12px;
+    }
+    .cam-cfg-name {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      flex-wrap: wrap;
+    }
+    .cam-cfg-meta {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      word-break: break-all;
+    }
     .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
     .tab-btn { padding: 5px 12px; font-size: 12px; }
     .tab-btn.active { background: var(--primary); border-color: var(--primary); color: #fff; }
@@ -693,6 +746,22 @@
         </div>
       </div>
       <div id="diagList" style="display:grid;gap:6px;margin-bottom:10px;"></div>
+      <div id="camCfgPanel" class="cam-cfg-panel" style="display:none;">
+        <div class="cam-cfg-hdr">
+          <span>📷 相机通道灵活配置（支持 1~3 路热切换，无需重启服务）</span>
+          <div class="inline-flex">
+            <label style="font-size:12px;color:var(--muted);">未接相机处理:</label>
+            <select id="camProbeFallback" style="width:auto;padding:4px 8px;font-size:12px;">
+              <option value="mock_black">全黑占位 (保持三目兼容)</option>
+              <option value="disabled">直接停用 (只录实拍相机)</option>
+            </select>
+            <button id="btnProbeCameras" class="btn-sm" onclick="probeAndApplyCameras()">🔍 探测并自动匹配已接相机</button>
+            <button id="btnApplyCamCfg" class="btn-primary btn-sm" onclick="applyCameraConfigs()">应用相机配置</button>
+          </div>
+        </div>
+        <div id="camCfgList" class="cam-cfg-list"></div>
+        <div id="camCfgToast" class="toast">可逐路切换 V4L2 直采 / ROS2 话题 / 全黑占位 / 停用；点击【探测并自动匹配】会并行扫描 /dev/video0~7（约 5 秒）并识别真图与纯绿无信号口。</div>
+      </div>
       <div id="sensorGrid" class="sensor-grid"></div>
       <div id="camGrid" class="cam-grid" style="display:none;"></div>
     </section>
@@ -807,6 +876,11 @@
     let deletingEpisodeId = null;
     let lastEpisodesSig = '';
     let perceptionWsInitialized = false;
+    let camCfgDirty = false;
+    let lastCamCfgSig = '';
+    let lastCamConfigs = [];
+    let liveV4l2Hints = {}; // { '/dev/video1': '1920x1080' }
+    let camProbeBusy = false;
 
     function toggleViewMode() {
       viewMode = (viewMode === 'operator') ? 'engineer' : 'operator';
@@ -977,6 +1051,199 @@
       const existing = el.value.split(/[,，;；]+/).map(s => s.trim()).filter(Boolean);
       if (!existing.includes(tag)) existing.push(tag);
       el.value = existing.join(', ');
+    }
+
+    function onCamCfgInputChange(camName) {
+      camCfgDirty = true;
+      const modeSel = document.getElementById('cam_mode_' + camName);
+      const devSel = document.getElementById('cam_dev_' + camName);
+      const topicInp = document.getElementById('cam_topic_' + camName);
+      const hintEl = document.getElementById('cam_hint_' + camName);
+      if (modeSel) {
+        const m = modeSel.value;
+        if (devSel) devSel.style.display = (m === 'v4l2') ? 'block' : 'none';
+        if (topicInp) topicInp.style.display = (m === 'ros2') ? 'block' : 'none';
+        if (hintEl) {
+          hintEl.style.display = (m === 'mock_black' || m === 'disabled') ? 'inline' : 'none';
+          hintEl.textContent = (m === 'mock_black') ? '零硬件开销全黑帧' : '该路相机跳过录制';
+        }
+      }
+      const applyBtn = document.getElementById('btnApplyCamCfg');
+      if (applyBtn) applyBtn.textContent = '应用相机配置 *';
+    }
+
+    function renderCameraConfigPanel(camConfigs, isRec, isSim) {
+      const panel = document.getElementById('camCfgPanel');
+      if (!panel) return;
+      if (!camConfigs || !camConfigs.length || isSim) {
+        panel.style.display = 'none';
+        return;
+      }
+      panel.style.display = 'grid';
+      lastCamConfigs = camConfigs;
+
+      const probeBtn = document.getElementById('btnProbeCameras');
+      const applyBtn = document.getElementById('btnApplyCamCfg');
+      const fbSel = document.getElementById('camProbeFallback');
+      if (probeBtn) probeBtn.disabled = isRec || camProbeBusy;
+      if (applyBtn) {
+        applyBtn.disabled = isRec || camProbeBusy;
+        if (!camCfgDirty) applyBtn.textContent = '应用相机配置';
+      }
+      if (fbSel) fbSel.disabled = isRec || camProbeBusy;
+
+      const sig = JSON.stringify({
+        rec: isRec,
+        hints: liveV4l2Hints,
+        items: camConfigs.map(c => [
+          c.name, c.enabled, c.source, c.device, c.topic, c.online, c.standby,
+          c.signal_ok, c.res, c.last_error, c.is_master, c.hz
+        ])
+      });
+      if (camCfgDirty || sig === lastCamCfgSig) return;
+      lastCamCfgSig = sig;
+
+      const listEl = document.getElementById('camCfgList');
+      const defaultDevs = ['/dev/video0','/dev/video1','/dev/video2','/dev/video3','/dev/video4','/dev/video5','/dev/video6','/dev/video7'];
+
+      listEl.innerHTML = camConfigs.map(c => {
+        const modeVal = c.enabled ? c.source : 'disabled';
+        const devs = [...defaultDevs];
+        Object.keys(liveV4l2Hints).forEach(p => { if (!devs.includes(p)) devs.push(p); });
+        if (c.device && !devs.includes(c.device)) devs.unshift(c.device);
+
+        let badgeCls = '';
+        let badgeTxt = '已停用';
+        if (!c.enabled) {
+          badgeCls = '';
+          badgeTxt = '已停用';
+        } else if (c.source === 'mock_black') {
+          badgeCls = 'info';
+          badgeTxt = '全黑占位';
+        } else if (c.online) {
+          badgeCls = 'ok';
+          badgeTxt = c.standby ? 'ROS2 待命' : (`实拍 ${c.res || ''}`).trim();
+        } else {
+          badgeCls = 'err';
+          badgeTxt = '无信号';
+        }
+
+        const masterTag = c.is_master ? '<span class="badge tag" style="padding:1px 6px;font-size:10px;">主时钟</span>' : '';
+        const dotCls = c.enabled ? (c.online ? 'online' : '') : '';
+        const devOptions = devs.map(d => {
+          const hint = liveV4l2Hints[d] ? ` (实拍 ${liveV4l2Hints[d]})` : '';
+          return `<option value="${esc(d)}" ${d === c.device ? 'selected' : ''}>${esc(d + hint)}</option>`;
+        }).join('');
+
+        let detailTxt = '';
+        if (!c.enabled) {
+          detailTxt = '不录制、不校验';
+        } else if (c.source === 'mock_black') {
+          detailTxt = `${c.res || ''} 全黑帧`;
+        } else if (c.last_error) {
+          detailTxt = c.last_error;
+        } else if (c.source === 'v4l2') {
+          detailTxt = `${c.device}${c.hz ? ' · ' + c.hz + ' Hz' : ''}`;
+        } else {
+          detailTxt = c.topic || '';
+        }
+
+        return `<div class="cam-cfg-row">
+          <div class="cam-cfg-name">
+            <span class="dot ${dotCls}"></span>
+            <span>${esc(c.name)}</span>
+            <span class="badge ${badgeCls}" style="padding:2px 7px;font-size:11px;">${esc(badgeTxt)}</span>
+            ${masterTag}
+          </div>
+          <select id="cam_mode_${esc(c.name)}" onchange="onCamCfgInputChange('${esc(c.name)}')" ${isRec ? 'disabled' : ''}>
+            <option value="v4l2" ${modeVal === 'v4l2' ? 'selected' : ''}>V4L2 直采 (单机推荐)</option>
+            <option value="ros2" ${modeVal === 'ros2' ? 'selected' : ''}>ROS2 话题 (协同运行)</option>
+            <option value="mock_black" ${modeVal === 'mock_black' ? 'selected' : ''}>全黑占位 (保三目)</option>
+            <option value="disabled" ${modeVal === 'disabled' ? 'selected' : ''}>停用 (不录制)</option>
+          </select>
+          <div>
+            <select id="cam_dev_${esc(c.name)}" style="display:${modeVal === 'v4l2' ? 'block' : 'none'};" onchange="onCamCfgInputChange('${esc(c.name)}')" ${isRec ? 'disabled' : ''}>
+              ${devOptions}
+            </select>
+            <input id="cam_topic_${esc(c.name)}" type="text" value="${esc(c.topic || '')}" style="display:${modeVal === 'ros2' ? 'block' : 'none'};" oninput="onCamCfgInputChange('${esc(c.name)}')" ${isRec ? 'disabled' : ''} />
+            <span id="cam_hint_${esc(c.name)}" style="display:${(modeVal === 'mock_black' || modeVal === 'disabled') ? 'inline' : 'none'};color:var(--muted);font-size:11px;">${modeVal === 'mock_black' ? '零硬件开销全黑帧' : '该路相机跳过录制'}</span>
+          </div>
+          <div class="cam-cfg-meta" title="${esc(detailTxt)}">${esc(detailTxt)}</div>
+        </div>`;
+      }).join('');
+    }
+
+    async function applyCameraConfigs() {
+      const toast = document.getElementById('camCfgToast');
+      const updates = [];
+      for (const c of lastCamConfigs) {
+        const modeEl = document.getElementById('cam_mode_' + c.name);
+        const devEl = document.getElementById('cam_dev_' + c.name);
+        const topicEl = document.getElementById('cam_topic_' + c.name);
+        if (!modeEl) continue;
+        const m = modeEl.value;
+        if (m === 'disabled') {
+          updates.push({ name: c.name, enabled: false });
+        } else {
+          updates.push({
+            name: c.name,
+            enabled: true,
+            source: m,
+            device: devEl ? devEl.value.trim() : c.device,
+            topic: topicEl ? topicEl.value.trim() : c.topic,
+          });
+        }
+      }
+      if (!updates.length) return;
+      camProbeBusy = true;
+      if (toast) toast.textContent = '⏳ 正在热切换相机通道（如有未接 V4L2 端口释放需约 2~5 秒）...';
+      try {
+        const res = await api('/api/cameras/config', 'POST', { cameras: updates, persist: true });
+        if (res.ok) {
+          camCfgDirty = false;
+          lastCamCfgSig = '';
+          lastPreviewRefreshMs = 0;
+          if (toast) toast.textContent = '✅ ' + (res.message || '相机配置已生效');
+          setDualToast('✅ ' + (res.message || '相机配置已热生效'));
+        } else {
+          if (toast) toast.textContent = '❌ ' + (res.message || res.error || '切换失败');
+        }
+      } finally {
+        camProbeBusy = false;
+        refreshStatus();
+      }
+    }
+
+    async function probeAndApplyCameras() {
+      const toast = document.getElementById('camCfgToast');
+      const fb = document.getElementById('camProbeFallback')?.value || 'mock_black';
+      camProbeBusy = true;
+      const probeBtn = document.getElementById('btnProbeCameras');
+      if (probeBtn) probeBtn.disabled = true;
+      if (toast) toast.textContent = '⏳ 正在并行扫描 /dev/video0~7 与 ROS2 相机话题（约 5 秒），请稍候...';
+      try {
+        const res = await api('/api/cameras/probe', 'POST', { auto_apply: true, fallback_mode: fb });
+        if (res.ok) {
+          const hints = {};
+          (res.v4l2_devices || []).forEach(d => {
+            if (d.has_signal && d.path) hints[d.path] = d.res || 'live';
+          });
+          liveV4l2Hints = hints;
+          camCfgDirty = false;
+          lastCamCfgSig = '';
+          lastPreviewRefreshMs = 0;
+          if (toast) toast.textContent = '✅ ' + (res.message || '探测并匹配完成');
+          setDualToast('✅ ' + (res.message || '已自动匹配物理相机'));
+          if (!previewEnabled && (res.live_v4l2_count || 0) > 0) {
+            toggleCameraPreview();
+          }
+        } else {
+          if (toast) toast.textContent = '⚠️ ' + (res.message || res.error || '探测失败');
+        }
+      } finally {
+        camProbeBusy = false;
+        refreshStatus();
+      }
     }
 
     async function ensureSensorsReady() {
@@ -1280,6 +1547,8 @@
             }
             return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 11px;border-radius:7px;font-size:12px;border:1px solid ${bd};background:${bg};color:${fg};"><span>${icon}${esc(d.text)}</span>${actBtn}</div>`;
           }).join('');
+
+          renderCameraConfigPanel(st.camera_configs || [], isRec, !!st.simulation_mode);
 
           const grid = document.getElementById('sensorGrid');
           grid.innerHTML = (st.sensors || []).map(s => {

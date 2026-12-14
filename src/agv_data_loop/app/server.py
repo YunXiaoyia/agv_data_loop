@@ -100,6 +100,16 @@ class _AgvRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(eng.can_status())
                 return
 
+            if path == "/api/cameras/config":
+                self._send_json(
+                    {
+                        "ok": True,
+                        "master_sensor": eng.aligner.master_sensor,
+                        "cameras": eng.get_camera_configs(),
+                    }
+                )
+                return
+
             if path == "/api/episodes":
                 upload_status = qs.get("upload_status", [None])[0]
                 valid_status = qs.get("valid_status", [None])[0]
@@ -247,6 +257,27 @@ class _AgvRequestHandler(BaseHTTPRequestHandler):
                 else:
                     target_mode = "full"
                 res = eng.set_record_mode(target_mode)
+                status_code = HTTPStatus.CONFLICT if res.get("recording") else HTTPStatus.OK
+                self._send_json(res, status=status_code)
+                return
+
+            if path == "/api/cameras/config":
+                cam_updates = body.get("cameras", body)
+                persist = bool(body.get("persist", True)) if "cameras" in body else True
+                res = eng.update_camera_configs(cam_updates, persist=persist)
+                status_code = HTTPStatus.CONFLICT if res.get("recording") else HTTPStatus.OK
+                self._send_json(res, status=status_code)
+                return
+
+            if path == "/api/cameras/probe":
+                auto_apply = bool(body.get("auto_apply", False))
+                fallback_mode = str(body.get("fallback_mode", "mock_black"))
+                max_devices = int(body.get("max_devices", 8))
+                res = eng.probe_cameras(
+                    auto_apply=auto_apply,
+                    fallback_mode=fallback_mode,
+                    max_devices=max_devices,
+                )
                 status_code = HTTPStatus.CONFLICT if res.get("recording") else HTTPStatus.OK
                 self._send_json(res, status=status_code)
                 return

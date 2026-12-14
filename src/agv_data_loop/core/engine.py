@@ -23,8 +23,14 @@ from ..collectors.ros2_std_bridge import (
     decode_ros_image_msg,
 )
 from ..collectors.sim_generator import SimVehicleCollector
-from ..collectors.v4l2_camera import V4l2CameraCollector
-from ..config import AppConfig, apply_user_settings, find_project_root
+from ..collectors.v4l2_camera import V4l2CameraCollector, probe_v4l2_devices
+from ..config import (
+    VALID_CAMERA_SOURCES,
+    AppConfig,
+    _normalize_camera_overrides,
+    apply_user_settings,
+    find_project_root,
+)
 from ..uploader.manager import UploadManager
 from .aligner import MultiSensorAligner
 from .episode_manager import ActiveEpisodeRecorder
@@ -79,7 +85,7 @@ class DataLoopEngine:
         # Initialize multi-sensor aligner
         self.aligner = MultiSensorAligner(
             rate_hz=cfg.alignment.rate_hz,
-            master_sensor=cfg.alignment.master_sensor,
+            master_sensor=cfg.effective_master_sensor(),
             fallback_to_clock=cfg.alignment.fallback_to_clock,
         )
         self._register_aligner_sensors()
@@ -139,13 +145,7 @@ class DataLoopEngine:
             )
             self.collectors.append(self.sim_collector)
         else:
-            raw_image_mode = is_image_sequence_backend(cfg.alignment.video_backend)
-            keep_native_res = (
-                raw_image_mode
-                or float(cfg.alignment.keyframe_interval_s) > 0.0
-                or int(cfg.alignment.video_width) > 0
-                or int(cfg.alignment.video_height) > 0
-            )
+            keep_native_res = self._keep_native_camera_resolution()
             ros_cams = [c for c in cfg.enabled_cameras() if c.source == "ros2"]
             ros_lids = [l for l in cfg.enabled_lidars() if l.source == "ros2"]
             if ros_cams or ros_lids:
@@ -160,6 +160,7 @@ class DataLoopEngine:
                     lidar_buffers=self.lidar_buffers,
                     preserve_native_resolution=keep_native_res,
                     extra_workspaces=discovered_ws,
+                    extra_probe_topics={c.name: c.topic for c in cfg.cameras if c.topic},
                 )
                 self.collectors.append(self.ros2_collector)
 
@@ -182,11 +183,16 @@ class DataLoopEngine:
                     camera_buffers=self.camera_buffers,
                     record_hz=cfg.alignment.rate_hz,
                     idle_hz=2.0,
+                    output_width=cfg.alignment.video_width,
+                    output_height=cfg.alignment.video_height,
                 )
                 self.collectors.append(self.mock_camera_collector)
 
         # Recording & finalization threads
         self._rec_lock = threading.Lock()
+        self._camera_lock = threading.RLock()
+        self._reconfiguring_cameras: bool = False
+        self._started: bool = False
         self._active_recorder: Optional[ActiveEpisodeRecorder] = None
         self._finalize_queue: "queue.Queue[Optional[Tuple[ActiveEpisodeRecorder, Dict[str, Any], Optional[threading.Event], List[Any]]]]" = queue.Queue()
         self._stop_evt = threading.Event()
@@ -202,6 +208,16 @@ class DataLoopEngine:
         }
         self._preview_cache: Dict[Tuple[str, str], Tuple[float, bytes]] = {}
         self._last_finalized_episode: Optional[Dict[str, Any]] = None
+        self._last_camera_probe: Optional[Dict[str, Any]] = None
+
+    def _keep_native_camera_resolution(self) -> bool:
+        raw_image_mode = is_image_sequence_backend(self.cfg.alignment.video_backend)
+        return (
+            raw_image_mode
+            or float(self.cfg.alignment.keyframe_interval_s) > 0.0
+            or int(self.cfg.alignment.video_width) > 0
+            or int(self.cfg.alignment.video_height) > 0
+        )
 
     def _register_aligner_sensors(self) -> None:
         if "chassis" in self.buffers:
@@ -246,7 +262,8 @@ class DataLoopEngine:
     def start(self) -> None:
         """Start all sensor collectors, alignment loop, finalizer worker, and upload manager."""
         self._stop_evt.clear()
-        for col in self.collectors:
+        self._started = True
+        for col in list(self.collectors):
             col.start()
 
         if self._finalize_thread is None or not self._finalize_thread.is_alive():
@@ -292,7 +309,8 @@ class DataLoopEngine:
             self._finalize_thread.join(timeout=15.0)
             self._finalize_thread = None
 
-        for col in self.collectors:
+        self._started = False
+        for col in list(self.collectors):
             col.stop()
 
         self.perception_launcher.stop_drivers()
@@ -361,6 +379,11 @@ class DataLoopEngine:
 
     def start_recording(self, note: str = "", tags: Any = None) -> Dict[str, Any]:
         with self._rec_lock:
+            if self._reconfiguring_cameras:
+                return {
+                    "ok": False,
+                    "error": "正在切换相机通道配置，请稍候 1 秒后再开始采集。",
+                }
             if self._active_recorder is not None:
                 return {
                     "ok": True,
@@ -379,6 +402,11 @@ class DataLoopEngine:
         self._set_collectors_recording_mode(True)
 
         with self._rec_lock:
+            if self._reconfiguring_cameras:
+                return {
+                    "ok": False,
+                    "error": "正在切换相机通道配置，请稍候 1 秒后再开始采集。",
+                }
             if self._active_recorder is not None:
                 return {
                     "ok": True,
@@ -520,8 +548,9 @@ class DataLoopEngine:
             return None
         if self.ros2_collector is not None:
             self.ros2_collector.request_preview(cam_name, ttl_s=6.0)
-        if cam_name in self.v4l2_collectors:
-            self.v4l2_collectors[cam_name].request_preview(ttl_s=6.0)
+        vcol = self.v4l2_collectors.get(cam_name)
+        if vcol is not None:
+            vcol.request_preview(ttl_s=6.0)
 
         sample = cbuf.latest_sample()
         if sample is None:
@@ -556,8 +585,9 @@ class DataLoopEngine:
         if cached is not None and (now - cached[0]) < 0.45:
             if self.ros2_collector is not None:
                 self.ros2_collector.request_preview(cam_name, ttl_s=6.0)
-            if cam_name in self.v4l2_collectors:
-                self.v4l2_collectors[cam_name].request_preview(ttl_s=6.0)
+            vcol = self.v4l2_collectors.get(cam_name)
+            if vcol is not None:
+                vcol.request_preview(ttl_s=6.0)
             return cached[1]
 
         rgb = self._extract_preview_rgb(cam_name, 320, 180)
@@ -577,8 +607,9 @@ class DataLoopEngine:
         if cached is not None and (now - cached[0]) < 0.45:
             if self.ros2_collector is not None:
                 self.ros2_collector.request_preview(cam_name, ttl_s=6.0)
-            if cam_name in self.v4l2_collectors:
-                self.v4l2_collectors[cam_name].request_preview(ttl_s=6.0)
+            vcol = self.v4l2_collectors.get(cam_name)
+            if vcol is not None:
+                vcol.request_preview(ttl_s=6.0)
             ctype = "image/jpeg" if cached[1].startswith(b"\xff\xd8") else "image/png"
             return cached[1], ctype
 
@@ -794,6 +825,425 @@ class DataLoopEngine:
                 res = self.ensure_sensors_ready()
                 backoff_s = 20.0 if res.get("ok") else 60.0
 
+    def get_camera_configs(self) -> List[Dict[str, Any]]:
+        """Return live status and editable configuration for every configured camera slot."""
+        now = time.time()
+        master_name = self.aligner.master_sensor
+        out: List[Dict[str, Any]] = []
+        v4l2_map = dict(self.v4l2_collectors)
+        cam_bufs = dict(self.camera_buffers)
+
+        for cam in self.cfg.cameras:
+            buf = cam_bufs.get(cam.name)
+            snap = buf.health_snapshot(now) if buf is not None else None
+            online = bool(snap and snap.get("online"))
+            standby = False
+            hz = float(snap.get("hz", 0.0)) if snap else 0.0
+            summary = dict(snap.get("summary") or {}) if snap else {}
+            res = str(summary.get("res") or f"{cam.width}x{cam.height}")
+            signal_ok = online
+            device_name = ""
+            last_error = ""
+
+            if not cam.enabled:
+                online = False
+                signal_ok = False
+            elif cam.source == "v4l2":
+                vcol = v4l2_map.get(cam.name)
+                if vcol is not None:
+                    vst = vcol.status()
+                    device_name = str(vst.get("device_name") or "")
+                    last_error = str(vst.get("last_error") or "")
+                    signal_ok = bool(vst.get("signal_ok"))
+                    if vst.get("actual_resolution"):
+                        res = str(vst["actual_resolution"])
+                    if online and float(vst.get("hz", 0.0)) > hz:
+                        hz = float(vst["hz"])
+            elif cam.source == "ros2":
+                if (
+                    not online
+                    and self.ros2_collector is not None
+                    and self.ros2_collector.on_demand
+                    and not self.ros2_collector.is_sensor_subscribed(cam.name)
+                    and self.ros2_collector.is_topic_advertised(cam.name)
+                ):
+                    online = True
+                    standby = True
+                    signal_ok = True
+            elif cam.source == "mock_black":
+                signal_ok = online
+
+            out.append(
+                {
+                    "name": cam.name,
+                    "enabled": bool(cam.enabled),
+                    "source": cam.source,
+                    "mode": cam.source if cam.enabled else "disabled",
+                    "device": cam.device,
+                    "topic": cam.topic,
+                    "width": int(cam.width),
+                    "height": int(cam.height),
+                    "fps": int(cam.fps),
+                    "online": online,
+                    "standby": standby,
+                    "signal_ok": signal_ok,
+                    "hz": round(hz, 2),
+                    "res": res,
+                    "device_name": device_name,
+                    "last_error": last_error,
+                    "is_master": bool(cam.enabled and master_name == cam.name),
+                }
+            )
+        return out
+
+    def update_camera_configs(
+        self, cameras_update: Any, persist: bool = True
+    ) -> Dict[str, Any]:
+        """Hot-swap per-camera source (`v4l2`/`ros2`/`mock_black`/`disabled`) & device without restart."""
+        with self._camera_lock:
+            patches = _normalize_camera_overrides(cameras_update)
+            if not patches:
+                return {
+                    "ok": True,
+                    "master_sensor": self.aligner.master_sensor,
+                    "cameras": self.get_camera_configs(),
+                    "message": "相机配置未发生变化。",
+                }
+
+            # Validate candidate configuration against a dry-run projection before touching live collectors
+            cam_by_name = {c.name: c for c in self.cfg.cameras}
+            for cname in patches:
+                if cname not in cam_by_name:
+                    raise ValueError(f"Unknown camera name: {cname!r}")
+
+            projected_v4l2_devs: Dict[str, str] = {}
+            for cam in self.cfg.cameras:
+                p = patches.get(cam.name, {})
+                eff_enabled = bool(p["enabled"]) if "enabled" in p else bool(cam.enabled)
+                eff_source = str(p.get("source", cam.source) or cam.source).strip().lower()
+                if eff_source == "disabled":
+                    eff_enabled = False
+                    eff_source = cam.source
+                elif eff_source not in VALID_CAMERA_SOURCES:
+                    raise ValueError(
+                        f"Unsupported camera source {p.get('source')!r} for {cam.name}"
+                    )
+                elif "source" in p and "enabled" not in p:
+                    eff_enabled = True
+                eff_dev = str(p.get("device", cam.device) or "").strip()
+                if eff_enabled and eff_source == "v4l2":
+                    if not eff_dev:
+                        raise ValueError(f"V4L2 camera {cam.name} requires a valid device path")
+                    norm_dev = f"/dev/video{eff_dev}" if eff_dev.isdigit() else eff_dev
+                    if norm_dev in projected_v4l2_devs:
+                        other = projected_v4l2_devs[norm_dev]
+                        raise ValueError(
+                            f"多个已启用 V4L2 相机不能绑定同一个设备节点 {norm_dev} ({other} 与 {cam.name})"
+                        )
+                    projected_v4l2_devs[norm_dev] = cam.name
+
+            with self._rec_lock:
+                if self._active_recorder is not None:
+                    return {
+                        "ok": False,
+                        "recording": True,
+                        "master_sensor": self.aligner.master_sensor,
+                        "cameras": self.get_camera_configs(),
+                        "message": "当前正在采集中，请先点击【结束并保存】后再调整相机通道。",
+                    }
+                self._reconfiguring_cameras = True
+
+            try:
+                old_state = {
+                    c.name: (bool(c.enabled), c.source, c.device, c.topic)
+                    for c in self.cfg.cameras
+                }
+
+                # 1. Stop affected V4L2 collectors and existing mock_black collector first so devices are released
+                to_stop_v4l2: List[Tuple[str, V4l2CameraCollector]] = []
+                for cname, vcol in list(self.v4l2_collectors.items()):
+                    p = patches.get(cname, {})
+                    new_enabled = bool(p["enabled"]) if "enabled" in p else bool(cam_by_name[cname].enabled)
+                    new_source = str(p.get("source", cam_by_name[cname].source) or cam_by_name[cname].source).strip().lower()
+                    if new_source == "disabled":
+                        new_enabled = False
+                        new_source = cam_by_name[cname].source
+                    elif "source" in p and "enabled" not in p:
+                        new_enabled = True
+                    new_dev = str(p.get("device", cam_by_name[cname].device) or "").strip()
+                    if (not new_enabled) or (new_source != "v4l2") or (new_dev != vcol.spec.device):
+                        to_stop_v4l2.append((cname, vcol))
+
+                for cname, vcol in to_stop_v4l2:
+                    self.v4l2_collectors.pop(cname, None)
+                    if vcol in self.collectors:
+                        self.collectors.remove(vcol)
+                    vcol.stop()
+
+                if self.mock_camera_collector is not None:
+                    old_mock = self.mock_camera_collector
+                    self.mock_camera_collector = None
+                    if old_mock in self.collectors:
+                        self.collectors.remove(old_mock)
+                    old_mock.stop()
+
+                # 2. Apply & optionally persist camera config overrides
+                apply_user_settings(self.cfg, {"cameras": patches}, persist=persist)
+
+                # 3. Rebuild camera buffers & aligner registrations cleanly
+                enabled_map = {c.name: c for c in self.cfg.enabled_cameras()}
+                for cname in list(self.camera_buffers.keys()):
+                    if cname not in enabled_map:
+                        self.camera_buffers.pop(cname, None)
+                        self.buffers.pop(cname, None)
+                        self.aligner.unregister_sensor(cname)
+
+                for cam in self.cfg.enabled_cameras():
+                    prev = old_state.get(cam.name)
+                    curr = (bool(cam.enabled), cam.source, cam.device, cam.topic)
+                    if cam.name not in self.camera_buffers or prev != curr:
+                        cbuf = SensorRingBuffer(cam.name, "camera", maxlen=12)
+                        self.camera_buffers[cam.name] = cbuf
+                        self.buffers[cam.name] = cbuf
+                    self.aligner.register_sensor(
+                        cam.name, self.camera_buffers[cam.name], cam.tolerance_ms, allow_hold=True
+                    )
+
+                new_master = self.cfg.effective_master_sensor()
+                self.aligner.set_master_sensor(new_master)
+                self._preview_cache.clear()
+
+                # 4. Restart / reconfigure active camera collectors
+                started_any_cam = False
+                if self.cfg.simulation_mode:
+                    if self.sim_collector is not None:
+                        self.sim_collector.cameras = self.cfg.enabled_cameras()
+                        self.sim_collector.camera_buffers = self.camera_buffers
+                else:
+                    keep_native_res = self._keep_native_camera_resolution()
+                    for cam in self.cfg.enabled_cameras():
+                        if cam.source == "v4l2" and cam.name not in self.v4l2_collectors:
+                            vcol = V4l2CameraCollector(
+                                cam,
+                                self.camera_buffers[cam.name],
+                                record_max_hz=max(12.0, self.cfg.alignment.rate_hz * 1.5),
+                                preserve_native_resolution=keep_native_res,
+                            )
+                            vcol.set_recording_active(False)
+                            self.v4l2_collectors[cam.name] = vcol
+                            self.collectors.append(vcol)
+                            if self._started:
+                                vcol.start()
+                                started_any_cam = True
+
+                    mock_cams = [c for c in self.cfg.enabled_cameras() if c.source == "mock_black"]
+                    if mock_cams:
+                        self.mock_camera_collector = MockBlackCameraCollector(
+                            cameras=mock_cams,
+                            camera_buffers=self.camera_buffers,
+                            record_hz=self.cfg.alignment.rate_hz,
+                            idle_hz=2.0,
+                            output_width=self.cfg.alignment.video_width,
+                            output_height=self.cfg.alignment.video_height,
+                        )
+                        self.collectors.append(self.mock_camera_collector)
+                        if self._started:
+                            self.mock_camera_collector.start()
+                            started_any_cam = True
+
+                    ros_cams = [c for c in self.cfg.enabled_cameras() if c.source == "ros2"]
+                    ros_lids = [l for l in self.cfg.enabled_lidars() if l.source == "ros2"]
+                    probe_topics = {c.name: c.topic for c in self.cfg.cameras if c.topic}
+                    if self.ros2_collector is not None:
+                        self.ros2_collector.reconfigure_cameras(
+                            ros_cams, self.camera_buffers, extra_probe_topics=probe_topics
+                        )
+                    elif ros_cams or ros_lids:
+                        discovered_ws = [
+                            Path(w["path"]) for w in self.perception_launcher._get_discovered()
+                        ]
+                        self.ros2_collector = Ros2StdBridgeCollector(
+                            ros2_rmw=self.cfg.ros2_rmw,
+                            cameras=ros_cams,
+                            lidars=ros_lids,
+                            camera_buffers=self.camera_buffers,
+                            lidar_buffers=self.lidar_buffers,
+                            preserve_native_resolution=keep_native_res,
+                            extra_workspaces=discovered_ws,
+                            extra_probe_topics=probe_topics,
+                        )
+                        self.collectors.append(self.ros2_collector)
+                        if self._started:
+                            self.ros2_collector.start()
+
+                if started_any_cam:
+                    time.sleep(0.25)
+
+                enabled_now = self.cfg.enabled_cameras()
+                real_cnt = sum(1 for c in enabled_now if c.source != "mock_black")
+                mock_cnt = sum(1 for c in enabled_now if c.source == "mock_black")
+                dis_cnt = len(self.cfg.cameras) - len(enabled_now)
+                parts = []
+                if real_cnt:
+                    parts.append(f"{real_cnt} 路实拍")
+                if mock_cnt:
+                    parts.append(f"{mock_cnt} 路全黑占位")
+                if dis_cnt:
+                    parts.append(f"{dis_cnt} 路停用")
+                summary_txt = " + ".join(parts) if parts else "无相机"
+                master_txt = f"主时钟: {new_master}" if new_master else "主时钟: 系统时钟"
+                return {
+                    "ok": True,
+                    "master_sensor": new_master,
+                    "cameras": self.get_camera_configs(),
+                    "message": f"相机配置已热生效（{summary_txt}，{master_txt}）。",
+                }
+            finally:
+                with self._rec_lock:
+                    self._reconfiguring_cameras = False
+
+    def _scan_v4l2_devices(self, max_devices: int = 8) -> List[Dict[str, Any]]:
+        return probe_v4l2_devices(
+            active_collectors=dict(self.v4l2_collectors),
+            max_devices=max_devices,
+        )
+
+    def probe_cameras(
+        self,
+        auto_apply: bool = False,
+        fallback_mode: str = "mock_black",
+        max_devices: int = 8,
+    ) -> Dict[str, Any]:
+        """Probe connected V4L2 ports (in parallel) & ROS2 image topics; optionally auto-apply mapping."""
+        fb = str(fallback_mode or "mock_black").strip().lower()
+        if fb not in ("mock_black", "disabled"):
+            raise ValueError(
+                f"Unsupported fallback_mode {fallback_mode!r} (expected 'mock_black' or 'disabled')"
+            )
+        if auto_apply and self.is_recording():
+            return {
+                "ok": False,
+                "recording": True,
+                "cameras": self.get_camera_configs(),
+                "message": "当前正在采集中，请先点击【结束并保存】后再自动匹配相机。",
+            }
+
+        v4l2_devices = self._scan_v4l2_devices(max_devices=max_devices)
+        live_v4l2_map = {
+            str(d["path"]): d for d in v4l2_devices if d.get("has_signal") and d.get("path")
+        }
+        ros2_counts = (
+            self.ros2_collector.get_advertised_topic_counts()
+            if self.ros2_collector is not None
+            else {}
+        )
+
+        assigned_devs: set[str] = set()
+        suggested_map: Dict[str, Dict[str, Any]] = {}
+
+        # Pass 1: exact ROS2 topic match or exact configured V4L2 port match
+        for cam in self.cfg.cameras:
+            if cam.topic and ros2_counts.get(cam.topic, 0) > 0:
+                suggested_map[cam.name] = {
+                    "name": cam.name,
+                    "enabled": True,
+                    "source": "ros2",
+                    "device": cam.device,
+                    "topic": cam.topic,
+                    "reason": f"检测到活跃 ROS2 话题 ({cam.topic})",
+                }
+            elif cam.device in live_v4l2_map and cam.device not in assigned_devs:
+                dev_info = live_v4l2_map[cam.device]
+                assigned_devs.add(cam.device)
+                suggested_map[cam.name] = {
+                    "name": cam.name,
+                    "enabled": True,
+                    "source": "v4l2",
+                    "device": cam.device,
+                    "topic": cam.topic,
+                    "reason": f"检测到实拍画面 {cam.device} ({dev_info.get('res') or 'live'})",
+                }
+
+        # Pass 2: assign any remaining unassigned live V4L2 port or fall back cleanly
+        unassigned_live = [p for p in sorted(live_v4l2_map.keys()) if p not in assigned_devs]
+        for cam in self.cfg.cameras:
+            if cam.name in suggested_map:
+                continue
+            if unassigned_live:
+                dev_path = unassigned_live.pop(0)
+                dev_info = live_v4l2_map[dev_path]
+                assigned_devs.add(dev_path)
+                suggested_map[cam.name] = {
+                    "name": cam.name,
+                    "enabled": True,
+                    "source": "v4l2",
+                    "device": dev_path,
+                    "topic": cam.topic,
+                    "reason": f"自动绑定实拍端口 {dev_path} ({dev_info.get('res') or 'live'})",
+                }
+            elif fb == "mock_black":
+                suggested_map[cam.name] = {
+                    "name": cam.name,
+                    "enabled": True,
+                    "source": "mock_black",
+                    "device": cam.device,
+                    "topic": cam.topic,
+                    "reason": "未接物理相机，保持全黑占位",
+                }
+            else:
+                suggested_map[cam.name] = {
+                    "name": cam.name,
+                    "enabled": False,
+                    "source": cam.source,
+                    "device": cam.device,
+                    "topic": cam.topic,
+                    "reason": "未接物理相机，已停用",
+                }
+
+        suggested_list = [suggested_map[c.name] for c in self.cfg.cameras]
+        applied = False
+        apply_msg = ""
+        if auto_apply:
+            patch_payload = {
+                item["name"]: {
+                    "enabled": item["enabled"],
+                    "source": item["source"],
+                    "device": item["device"],
+                }
+                for item in suggested_list
+            }
+            apply_res = self.update_camera_configs(patch_payload, persist=True)
+            if not apply_res.get("ok"):
+                return apply_res
+            applied = True
+            apply_msg = str(apply_res.get("message") or "")
+
+        live_list = [d for d in v4l2_devices if d.get("has_signal")]
+        live_desc = (
+            ", ".join(f"{d['path']}({d.get('res') or 'live'})" for d in live_list)
+            if live_list
+            else "无"
+        )
+        msg = f"已探测 {len(v4l2_devices)} 个 V4L2 端口，实拍在线: {live_desc}"
+        if apply_msg:
+            msg = f"{msg}；{apply_msg}"
+
+        probe_payload = {
+            "ok": True,
+            "timestamp": round(time.time(), 3),
+            "fallback_mode": fb,
+            "v4l2_devices": v4l2_devices,
+            "live_v4l2_count": len(live_list),
+            "ros2_topics": ros2_counts,
+            "suggested": suggested_list,
+            "applied": applied,
+            "master_sensor": self.aligner.master_sensor,
+            "cameras": self.get_camera_configs(),
+            "message": msg,
+        }
+        self._last_camera_probe = probe_payload
+        return probe_payload
+
     def update_settings(self, updates: Dict[str, Any]) -> Dict[str, Any]:
         apply_user_settings(self.cfg, updates, persist=True)
         self.upload_manager.notify_new_episode()
@@ -909,16 +1359,17 @@ class DataLoopEngine:
                         }
                     )
 
-            v4l2_offline = [
-                f"{c.name}({c.device})"
-                for c in self.cfg.enabled_cameras()
-                if c.source == "v4l2" and not by_name.get(c.name, {}).get("online")
-            ]
+            v4l2_offline = []
+            for c in self.cfg.enabled_cameras():
+                if c.source == "v4l2" and not by_name.get(c.name, {}).get("online"):
+                    vcol = self.v4l2_collectors.get(c.name)
+                    err = str(vcol.last_error or "").strip() if vcol is not None else ""
+                    v4l2_offline.append(f"{c.name}({err or c.device})")
             if v4l2_offline:
                 hints.append(
                     {
                         "level": "warn",
-                        "text": f"V4L2 相机未就绪 ({', '.join(v4l2_offline)})：请检查设备路径或是否被其他进程占用。",
+                        "text": f"V4L2 相机未就绪 ({', '.join(v4l2_offline)})：可在下方【相机通道灵活配置】一键探测端口或切换占位/停用。",
                     }
                 )
 
@@ -929,7 +1380,7 @@ class DataLoopEngine:
                         "level": "info",
                         "text": (
                             f"相机 ({', '.join(mock_cams)}) 当前为全黑模拟占位 (mock_black)："
-                            "可用于实车 CAN 与数据管线联调；接入物理相机后在配置中将 source 改为 ros2 即可。"
+                            "接入物理相机后可在下方【相机通道灵活配置】一键探测并热切换为 V4L2 直采或 ROS2，无需重启。"
                         ),
                     }
                 )
@@ -994,19 +1445,40 @@ class DataLoopEngine:
             )
 
         cams = self.cfg.enabled_cameras()
-        if cams:
-            cam_ready = sum(1 for c in cams if by_name.get(c.name, {}).get("online"))
-            all_mock = all(c.source == "mock_black" for c in cams)
-            groups.append(
-                {
-                    "key": "cameras",
-                    "label": "车载相机",
-                    "ready": cam_ready == len(cams),
-                    "detail": (
-                        f"{cam_ready}/{len(cams)} 全黑模拟" if all_mock else f"{cam_ready}/{len(cams)} 就绪"
-                    ),
-                }
-            )
+        if self.cfg.cameras:
+            if not cams:
+                groups.append(
+                    {
+                        "key": "cameras",
+                        "label": "车载相机",
+                        "ready": True,
+                        "detail": "已全部停用",
+                    }
+                )
+            else:
+                cam_ready = sum(1 for c in cams if by_name.get(c.name, {}).get("online"))
+                real_cams = [c for c in cams if c.source != "mock_black"]
+                mock_cams = [c for c in cams if c.source == "mock_black"]
+                disabled_cnt = len(self.cfg.cameras) - len(cams)
+                if not real_cams:
+                    detail = f"{cam_ready}/{len(cams)} 全黑模拟"
+                elif mock_cams:
+                    real_ready = sum(
+                        1 for c in real_cams if by_name.get(c.name, {}).get("online")
+                    )
+                    detail = f"{real_ready}/{len(real_cams)} 实拍 + {len(mock_cams)} 模拟"
+                elif disabled_cnt > 0:
+                    detail = f"{cam_ready}/{len(cams)} 实拍 ({disabled_cnt}停用)"
+                else:
+                    detail = f"{cam_ready}/{len(cams)} 就绪"
+                groups.append(
+                    {
+                        "key": "cameras",
+                        "label": "车载相机",
+                        "ready": cam_ready == len(cams),
+                        "detail": detail,
+                    }
+                )
 
         lids = self.cfg.enabled_lidars()
         if lids:
@@ -1068,7 +1540,7 @@ class DataLoopEngine:
 
     def get_dashboard_status(self) -> Dict[str, Any]:
         now = time.time()
-        sensors_health = [buf.health_snapshot(now) for buf in self.buffers.values()]
+        sensors_health = [buf.health_snapshot(now) for buf in list(self.buffers.values())]
 
         # Surface true hardware arrival Hz on the dashboard even when idle throttling is active
         raw_hw_hz: Dict[str, float] = {}
@@ -1076,7 +1548,7 @@ class DataLoopEngine:
             raw_hw_hz.update(self.chassis_collector.raw_rates())
         if self.ins_collector is not None:
             raw_hw_hz.update(self.ins_collector.raw_rates())
-        for cname, vcol in self.v4l2_collectors.items():
+        for cname, vcol in list(self.v4l2_collectors.items()):
             raw_hw_hz[cname] = vcol.raw_hz()
 
         for sh in sensors_health:
@@ -1150,6 +1622,7 @@ class DataLoopEngine:
                 "can_ins": self.ins_collector.status() if self.ins_collector else None,
                 "raw_can": self.raw_can_collector.status() if self.raw_can_collector else None,
                 "ros2_bridge": self.ros2_collector.status() if self.ros2_collector else None,
+                "v4l2_cameras": {k: v.status() for k, v in list(self.v4l2_collectors.items())},
                 "mock_cameras": self.mock_camera_collector.status() if self.mock_camera_collector else None,
                 "simulator": self.sim_collector.status() if self.sim_collector else None,
             },
@@ -1157,5 +1630,7 @@ class DataLoopEngine:
             "can": inspect_can_status(self.cfg),
             "perception": self.perception_launcher.status(),
             "catalog_stats": self.store.get_stats(self.cfg.storage.resolved_root(self.base_dir)),
+            "master_sensor": self.aligner.master_sensor,
             "cameras": [c.name for c in self.cfg.enabled_cameras()],
+            "camera_configs": self.get_camera_configs(),
         }

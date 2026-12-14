@@ -376,6 +376,9 @@ class ActiveEpisodeRecorder:
             "enabled_states": self.enabled_states,
             "enabled_cameras": [c.name for c in self.enabled_cameras],
             "camera_sources": {c.name: c.source for c in self.enabled_cameras},
+            "camera_devices": {
+                c.name: c.device for c in self.enabled_cameras if c.source == "v4l2"
+            },
             "enabled_lidars": [l.name for l in self.enabled_lidars],
             "units": units_meta,
             "context": ctx_summary,

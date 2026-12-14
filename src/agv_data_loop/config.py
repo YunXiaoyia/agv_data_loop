@@ -12,6 +12,9 @@ from typing import Any, Dict, List, Optional, Tuple
 import yaml
 
 
+VALID_CAMERA_SOURCES = ("ros2", "v4l2", "mock_black", "sim")
+
+
 @dataclass
 class CanChassisConfig:
     enabled: bool = True
@@ -154,6 +157,33 @@ class AppConfig:
     def enabled_cameras(self) -> List[CameraSpec]:
         return [c for c in self.cameras if c.enabled]
 
+    def effective_master_sensor(self) -> str:
+        """Select a valid live master sensor for alignment when cameras are toggled or mixed.
+
+        Prefers the configured `alignment.master_sensor` when enabled and real (or non-camera);
+        if configured master is disabled or `mock_black` while a real camera is enabled,
+        locks onto the first enabled real camera (`v4l2`/`ros2`/`sim`), falling back to any
+        enabled camera or `""` (system clock).
+        """
+        configured = str(self.alignment.master_sensor or "").strip()
+        enabled_cams = self.enabled_cameras()
+        cam_by_name = {c.name: c for c in enabled_cams}
+        all_cam_names = {c.name for c in self.cameras}
+
+        # Non-camera master sensor (e.g., chassis / lidar)
+        if configured and configured not in all_cam_names:
+            return configured
+
+        real_cams = [c for c in enabled_cams if str(c.source).strip().lower() != "mock_black"]
+        if configured in cam_by_name:
+            if str(cam_by_name[configured].source).strip().lower() != "mock_black" or not real_cams:
+                return configured
+        if real_cams:
+            return real_cams[0].name
+        if enabled_cams:
+            return enabled_cams[0].name
+        return ""
+
     def enabled_lidars(self) -> List[LidarSpec]:
         return [l for l in self.lidars if l.enabled]
 
@@ -188,6 +218,13 @@ class AppConfig:
             if cam.name in seen_names:
                 raise ValueError(f"Duplicate sensor name: {cam.name}")
             seen_names.add(cam.name)
+            norm_src = str(cam.source or "ros2").strip().lower()
+            if norm_src not in VALID_CAMERA_SOURCES:
+                raise ValueError(
+                    f"Invalid source {cam.source!r} for camera {cam.name} "
+                    f"(expected one of {VALID_CAMERA_SOURCES})"
+                )
+            cam.source = norm_src
             if cam.width <= 0 or cam.height <= 0:
                 raise ValueError(f"Invalid dimensions for camera {cam.name}")
         for lid in self.lidars:
@@ -329,6 +366,25 @@ def load_config(
     return cfg
 
 
+def _normalize_camera_overrides(raw_cameras: Any) -> Dict[str, Dict[str, Any]]:
+    """Normalize camera override payload from dict or list of `{name, ...}` dicts."""
+    if raw_cameras is None:
+        return {}
+    out: Dict[str, Dict[str, Any]] = {}
+    if isinstance(raw_cameras, dict):
+        for cname, patch in raw_cameras.items():
+            if isinstance(patch, dict):
+                out[str(cname).strip()] = dict(patch)
+    elif isinstance(raw_cameras, list):
+        for item in raw_cameras:
+            if isinstance(item, dict) and item.get("name"):
+                cname = str(item["name"]).strip()
+                out[cname] = dict(item)
+    else:
+        raise ValueError("cameras override must be a dict or list of camera objects")
+    return out
+
+
 def apply_user_settings(
     cfg: AppConfig, updates: Dict[str, Any], persist: bool = True
 ) -> AppConfig:
@@ -356,12 +412,54 @@ def apply_user_settings(
     if "max_disk_usage_pct" in updates:
         cfg.storage.max_disk_usage_pct = min(99.0, max(20.0, float(updates["max_disk_usage_pct"])))
 
+    has_camera_update = "cameras" in updates and updates["cameras"] is not None
+    if has_camera_update:
+        cam_patches = _normalize_camera_overrides(updates["cameras"])
+        cam_by_name = {c.name: c for c in cfg.cameras}
+        for cname, patch in cam_patches.items():
+            if cname not in cam_by_name:
+                if persist:
+                    raise ValueError(f"Unknown camera name: {cname!r}")
+                continue
+            cam = cam_by_name[cname]
+            if "enabled" in patch:
+                cam.enabled = bool(patch["enabled"])
+            if "source" in patch and patch["source"] is not None:
+                norm_src = str(patch["source"]).strip().lower()
+                if norm_src == "disabled":
+                    cam.enabled = False
+                else:
+                    if norm_src not in VALID_CAMERA_SOURCES:
+                        raise ValueError(
+                            f"Unsupported camera source {patch['source']!r} for {cname}"
+                        )
+                    cam.source = norm_src
+                    if "enabled" not in patch:
+                        cam.enabled = True
+            if "device" in patch and patch["device"] is not None:
+                cam.device = str(patch["device"]).strip()
+            if "topic" in patch and patch["topic"] is not None:
+                cam.topic = str(patch["topic"]).strip()
+            if "width" in patch and int(patch["width"]) > 0:
+                cam.width = int(patch["width"])
+            if "height" in patch and int(patch["height"]) > 0:
+                cam.height = int(patch["height"])
+            if "fps" in patch and int(patch["fps"]) > 0:
+                cam.fps = int(patch["fps"])
+
     cfg.validate()
 
     if persist and cfg.runtime_settings_path:
         rt_file = Path(cfg.runtime_settings_path)
         rt_file.parent.mkdir(parents=True, exist_ok=True)
-        payload = {
+        existing_has_cameras = False
+        if rt_file.exists():
+            try:
+                old_obj = json.loads(rt_file.read_text(encoding="utf-8"))
+                existing_has_cameras = isinstance(old_obj, dict) and "cameras" in old_obj
+            except Exception:
+                existing_has_cameras = False
+        payload: Dict[str, Any] = {
             "vehicle_id": cfg.vehicle_id,
             "target_url": cfg.upload.target_url,
             "perception_workspace_dir": cfg.perception_workspace_dir,
@@ -372,6 +470,17 @@ def apply_user_settings(
             "max_episode_seconds": cfg.alignment.max_episode_seconds,
             "max_disk_usage_pct": cfg.storage.max_disk_usage_pct,
         }
+        if has_camera_update or existing_has_cameras:
+            payload["cameras"] = [
+                {
+                    "name": c.name,
+                    "enabled": bool(c.enabled),
+                    "source": c.source,
+                    "device": c.device,
+                    "topic": c.topic,
+                }
+                for c in cfg.cameras
+            ]
         tmp = rt_file.with_suffix(".json.tmp")
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False, indent=2)

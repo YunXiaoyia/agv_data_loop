@@ -482,6 +482,9 @@ agv-loop-validate <episode_dir>
 | `POST /api/episodes/<id>/upload` | `{}` | 手动将该 Episode 重置并插队立即上传 |
 | `POST /api/episodes/<id>/labels` | `{"tags": ["棉包取放"], "operator_note": "...", "clear_e_stop": true}` | 修改指定 Episode 的自定义标签与备注，或清除误触发的急停/打标/接管事件计数，并同步更新 `metadata.json` |
 | `DELETE /api/episodes/<id>` | - | 删除本地 Episode 文件及数据库记录（若正在 `UPLOADING` 会返回 `409` 保护） |
+| `GET /api/cameras/config` | - | 查询全部相机通道的启用状态、采集源（`v4l2`/`ros2`/`mock_black`/`disabled`）、设备号、话题与在线健康状态 |
+| `POST /api/cameras/config` | `{"cameras": [{"name": "left_cam", "enabled": true, "source": "v4l2", "device": "/dev/video1"}]}` | 热切换单路或多路相机配置（支持增减相机、切换 V4L2/ROS2/全黑占位/停用、自动回退主时钟并持久化；录制中返回 `409`） |
+| `POST /api/cameras/probe` | `{"auto_apply": true, "fallback_mode": "mock_black"}` | 并行探测 `/dev/video0~7` 实拍画面（自动剔除 GMSL2 纯绿无信号口）与活跃 ROS2 话题，可选一键自动绑定 |
 | `GET /api/cameras/<name>/preview.png` | - | 获取指定相机的实时低开销 PNG 预览帧 |
 
 ---
@@ -501,7 +504,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
    - 执行 `bash deploy/can_up.sh --status --profile clamp_newcar`（旧车传 `clamp_oldcar`）检查网卡状态；如未拉起，执行 `bash deploy/can_up.sh --profile clamp_newcar`（新车默认底盘 `can1@500k` + 惯导 `can2@250k`，旧车默认底盘 `can0@500k` + 惯导 `can1@250k`）。
 2. **`ros2 topic list` 能看到相机/雷达话题，但 Web 界面相机/雷达显示“离线”？**
    - 检查实车感知节点使用的 DDS 中间件：本包默认使用 `rmw_cyclonedds_cpp` 并自动挂载 `configs/dds/lidar_dds_config.xml`；若现场外部节点使用的是 `rmw_fastrtps_cpp`，将对应 `configs/profiles/*.yaml` 顶部的 `ros2_rmw` 改为 `"rmw_fastrtps_cpp"` 重启即可互通。
-3. **不想开 ROS2 相机节点，想直接读工控机 `/dev/video*` 相机？**
-   - 在对应 YAML 中将该相机的 `source: "ros2"` 改为 `source: "v4l2"`，并核对 `device: "/dev/video0"`（或实车实际设备号）即可。
+3. **不想开 ROS2 相机节点，想直接读工控机 `/dev/video*` 相机，或当前只接了 1~2 个相机？**
+   - 直接在 Web 控制台【工程师设置】的 **相机通道灵活配置** 面板点击【探测并自动匹配已接相机】（会自动识别真实画面口并过滤未接 GMSL2 的纯绿死图），或手动为每路相机热切换 `V4L2 直采` / `ROS2 话题` / `全黑占位 (保三目)` / `停用`，修改即时生效并自动保存到 `runtime_<profile>.json`，无需重启服务。
 4. **如何接入全新车型或增减相机/雷达？**
    - 在 `configs/profiles/` 下复制一份 YAML，按实际车况增删 `cameras` / `lidars` 列表项（或将某路传感器设为 `enabled: false`）；若底盘使用标准 `.dbc`，将文件放入 `configs/dbc/` 并设置 `protocol: "dbc"`、`dbc_path: "your_vehicle.dbc"` 即可。

@@ -68,6 +68,17 @@ class MultiSensorAligner:
         )
         self._stats.setdefault(name, {"new": 0, "hold": 0, "skip": 0})
 
+    def unregister_sensor(self, name: str) -> None:
+        self._sensors.pop(name, None)
+        self._last_matched_sample.pop(name, None)
+        self._last_decoded_data.pop(name, None)
+        self._last_data_ts.pop(name, None)
+        self._stats.pop(name, None)
+
+    def set_master_sensor(self, master_sensor: str) -> None:
+        self.master_sensor = str(master_sensor or "").strip()
+        self.last_master_ts = None
+
     def reset_episode_state(self) -> None:
         """Full reset for starting a fresh recording session."""
         self.last_slot_t: Optional[float] = None
