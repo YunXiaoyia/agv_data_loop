@@ -476,24 +476,52 @@ class DataLoopEngine:
 
     def _alignment_loop(self) -> None:
         period = 1.0 / self.cfg.alignment.rate_hz
-        next_tick = time.monotonic()
+        poll_interval = min(0.01, period * 0.25)
+        next_fallback = time.monotonic() + period
 
         while not self._stop_evt.is_set():
             now_mono = time.monotonic()
-            if now_mono < next_tick:
-                self._stop_evt.wait(min(0.05, next_tick - now_mono))
+            if self._active_recorder is None:
+                next_fallback = now_mono + period
+                self._stop_evt.wait(min(0.05, period))
                 continue
 
-            next_tick = max(now_mono, next_tick + period)
+            master_ready = False
+            master_name = self.aligner.master_sensor
+            if master_name:
+                m_buf = self.buffers.get(master_name)
+                m_sample = m_buf.latest_sample() if m_buf is not None else None
+                if m_sample is not None:
+                    last_m = self.aligner.last_master_ts
+                    last_s = self.aligner.last_slot_t
+                    wall_probe = time.time()
+                    # 主传感器（如硬触发 10Hz front_cam）一旦到帧立即触发对齐，
+                    # 避免 100ms 盲睡与相机 ~45ms 硬件读出时刻撞相位导致误判超时回退到系统时钟。
+                    if (
+                        (last_m is None or m_sample.timestamp > last_m + 1e-6)
+                        and (last_s is None or m_sample.timestamp > last_s + 1e-6)
+                        and (last_s is None or (m_sample.timestamp - last_s) >= 0.85 * period)
+                        and abs(wall_probe - m_sample.timestamp) <= max(1.0, 3.0 * period)
+                    ):
+                        master_ready = True
+
+            if not master_ready and now_mono < next_fallback:
+                wait_s = min(poll_interval, next_fallback - now_mono)
+                self._stop_evt.wait(max(0.001, wait_s))
+                continue
+
             wall_now = time.time()
+            frame_anchor: Optional[str] = None
 
             with self._rec_lock:
                 rec = self._active_recorder
                 if rec is None:
+                    next_fallback = time.monotonic() + period
                     continue
 
                 frame = self.aligner.step(wall_now)
                 if frame is not None:
+                    frame_anchor = frame.anchor_source
                     rec.record_aligned_frame(frame)
 
                 # Seamless zero-drop episode auto-splitting when reaching max_episode_seconds
@@ -518,6 +546,16 @@ class DataLoopEngine:
                         task_provider=self._task_provider(),
                     )
                     self._finalize_queue.put((old_rec, old_stats, None, []))
+
+            after_mono = time.monotonic()
+            if frame_anchor is not None and master_name and frame_anchor == master_name:
+                # 正常由主传感器驱动出帧后，给下一帧留 1.8 个周期看门狗裕度（覆盖读出+关键帧编码抖动）
+                next_fallback = after_mono + 1.8 * period
+            elif frame_anchor is not None:
+                # 主传感器断流进入系统时钟兜底时，严格保持 period 稳态节拍
+                next_fallback = max(after_mono, next_fallback + period)
+            elif not master_ready:
+                next_fallback = max(after_mono + poll_interval, next_fallback + period)
 
     def _finalizer_loop(self) -> None:
         while True:

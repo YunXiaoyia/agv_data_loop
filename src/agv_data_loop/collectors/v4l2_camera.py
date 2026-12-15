@@ -22,6 +22,15 @@ from ..config import CameraSpec
 from ..core.png_utils import resize_rgb_nearest
 from ..core.ring_buffer import SensorRingBuffer
 from .base import BaseCollector, RateMeter
+from .miivii_sync import (
+    DEFAULT_SYNC_DEVICE,
+    MiiviiSyncOutMonitor,
+    clock_monotonic_raw_s,
+    get_miivii_sync_monitor,
+    read_tegra_clocksource_offset_ns,
+    resolve_v4l2_eof_realtime_s,
+    should_retrieve_on_sync_grid,
+)
 
 
 _GMSL_NAME_TOKENS = ("max9296", "vi-output", "gmsl", "tegra-video")
@@ -300,24 +309,31 @@ class V4l2CameraCollector(BaseCollector):
         record_max_hz: float = 15.0,
         preserve_native_resolution: bool = False,
         dead_frame_std_thresh: float = 1.5,
+        enable_hw_sync: bool = True,
+        sync_device: str = DEFAULT_SYNC_DEVICE,
     ) -> None:
         self.spec = spec
         self.buffer = buffer
         self.record_max_hz = max(1.0, float(record_max_hz))
         self.preserve_native_resolution = bool(preserve_native_resolution)
         self.dead_frame_std_thresh = float(dead_frame_std_thresh)
+        self.enable_hw_sync = bool(enable_hw_sync)
+        self.sync_device = str(sync_device or DEFAULT_SYNC_DEVICE)
         self._stop_evt = threading.Event()
         self._state_lock = threading.Lock()
         self._recording_active: bool = True
         self._preview_until: float = 0.0
         self._raw_rate = RateMeter(window_s=1.0, stale_after_s=2.0)
         self._thread: Optional[threading.Thread] = None
+        self._sync_monitor: Optional[MiiviiSyncOutMonitor] = None
         self.opened: bool = False
         self.signal_ok: bool = False
         self.device_name: str = read_v4l2_device_name(spec.device)
         self.actual_resolution: str = ""
         self.last_rgb_mean: Optional[List[float]] = None
         self.last_rgb_std: Optional[List[float]] = None
+        self.last_timestamp_source: str = ""
+        self.last_eof_delay_ms: Optional[float] = None
         self.last_error: str = ""
 
     def raw_hz(self) -> float:
@@ -331,6 +347,12 @@ class V4l2CameraCollector(BaseCollector):
         deadline = time.monotonic() + max(1.0, float(ttl_s))
         with self._state_lock:
             self._preview_until = max(self._preview_until, deadline)
+
+    def _recording_target_hz(self) -> Optional[float]:
+        with self._state_lock:
+            if not self._recording_active:
+                return None
+            return min(float(max(1, self.spec.fps)), self.record_max_hz)
 
     def _target_retrieve_interval_s(self, now_mono: float) -> float:
         with self._state_lock:
@@ -373,6 +395,13 @@ class V4l2CameraCollector(BaseCollector):
             dev = int(dev)
 
         is_gmsl = _is_gmsl_vi_device(self.device_name)
+        tegra_offset_ns = read_tegra_clocksource_offset_ns() if is_gmsl else None
+        sync_monitor = (
+            get_miivii_sync_monitor(self.sync_device, auto_start=True)
+            if (is_gmsl and self.enable_hw_sync)
+            else None
+        )
+        self._sync_monitor = sync_monitor
 
         map1 = map2 = None
         if self.spec.undistort and len(self.spec.intrinsics) == 4 and self.spec.dist_coeffs:
@@ -409,13 +438,18 @@ class V4l2CameraCollector(BaseCollector):
                 buf_prop = getattr(cv2, "CAP_PROP_BUFFERSIZE", None)
                 if buf_prop is not None:
                     try:
-                        cap.set(buf_prop, 1)
+                        # GMSL VI 设 2 块缓冲避免 cap.retrieve() 耗时 ~4ms 时丢失下一帧 DMA，
+                        # 实测零额外队列滞后（pos_ms 与 grab 差 ~0.16 ms）；普通 USB 保持 1。
+                        cap.set(buf_prop, 2 if is_gmsl else 1)
                     except Exception:
                         pass
+                pos_prop = getattr(cv2, "CAP_PROP_POS_MSEC", None)
 
                 self.opened = True
                 self.last_error = ""
                 last_retrieve_mono = 0.0
+                last_sync_slot: Optional[int] = None
+                last_retrieved_trig_ts: Optional[float] = None
 
                 while not self._stop_evt.is_set():
                     ok = cap.grab()
@@ -425,20 +459,71 @@ class V4l2CameraCollector(BaseCollector):
                         self._stop_evt.wait(0.05)
                         continue
 
+                    # 在 cap.grab() (底层 VIDIOC_DQBUF) 返回瞬间锁定内核帧尾时刻，
+                    # 彻底剥离 cap.retrieve() 软件转码 (UYVY->BGR) 及 Python 调度滞后。
                     now_mono = time.monotonic()
+                    grab_real = time.time()
+                    grab_mono_raw = clock_monotonic_raw_s()
+                    pos_msec = 0.0
+                    if pos_prop is not None:
+                        try:
+                            pos_msec = float(cap.get(pos_prop) or 0.0)
+                        except Exception:
+                            pos_msec = 0.0
+                    eof_real = resolve_v4l2_eof_realtime_s(
+                        pos_msec=pos_msec,
+                        grab_realtime_s=grab_real,
+                        grab_mono_raw_s=grab_mono_raw,
+                        grab_mono_s=now_mono,
+                        tegra_offset_ns=tegra_offset_ns,
+                    )
+
+                    ts = eof_real
+                    ts_source = "v4l2_eof"
+                    eof_delay_ms: Optional[float] = None
+                    if sync_monitor is not None:
+                        matched_ts, match_src = sync_monitor.match(eof_real)
+                        if matched_ts is not None:
+                            ts = matched_ts
+                            ts_source = match_src
+                            eof_delay_ms = round((eof_real - matched_ts) * 1000.0, 2)
+
+                    rec_hz = self._recording_target_hz()
+                    if rec_hz is None:
+                        last_sync_slot = None
                     min_interval = self._target_retrieve_interval_s(now_mono)
+                    next_sync_slot = last_sync_slot
                     if self.signal_ok:
                         self._raw_rate.tick(now_mono)
-                        if (now_mono - last_retrieve_mono) < min_interval:
+                        if (
+                            rec_hz is not None
+                            and sync_monitor is not None
+                            and ts_source.startswith("miivii_sync_out_a")
+                            and rec_hz < (0.85 / max(1e-3, sync_monitor.period_s()))
+                        ):
+                            take, next_sync_slot = should_retrieve_on_sync_grid(
+                                trig_ts=ts,
+                                target_hz=rec_hz,
+                                last_slot_idx=last_sync_slot,
+                                last_retrieved_trig_ts=last_retrieved_trig_ts,
+                                period_s=sync_monitor.period_s(),
+                            )
+                            if not take:
+                                continue
+                        elif (now_mono - last_retrieve_mono) < min_interval:
                             continue
 
                     ok, bgr = cap.retrieve()
-                    ts = time.time()
                     if not ok or bgr is None:
                         self.signal_ok = False
                         self._stop_evt.wait(0.02)
                         continue
                     last_retrieve_mono = now_mono
+                    last_sync_slot = next_sync_slot
+                    if ts_source.startswith("miivii_sync_out_a"):
+                        last_retrieved_trig_ts = ts
+                    self.last_timestamp_source = ts_source
+                    self.last_eof_delay_ms = eof_delay_ms
 
                     h, w = int(bgr.shape[0]), int(bgr.shape[1])
                     self.actual_resolution = f"{w}x{h}"
@@ -480,6 +565,7 @@ class V4l2CameraCollector(BaseCollector):
                             "source": "v4l2",
                             "device": str(self.spec.device),
                             "res": res_str,
+                            "ts_source": ts_source,
                         },
                     )
             except Exception as exc:
@@ -497,7 +583,7 @@ class V4l2CameraCollector(BaseCollector):
                 self.signal_ok = False
 
     def status(self) -> Dict[str, Any]:
-        return {
+        out: Dict[str, Any] = {
             "name": self.spec.name,
             "device": self.spec.device,
             "device_name": self.device_name,
@@ -507,5 +593,10 @@ class V4l2CameraCollector(BaseCollector):
             "rgb_mean": self.last_rgb_mean,
             "rgb_std": self.last_rgb_std,
             "hz": round(self.raw_hz(), 2),
+            "timestamp_source": self.last_timestamp_source,
+            "eof_delay_ms": self.last_eof_delay_ms,
             "last_error": self.last_error,
         }
+        if self._sync_monitor is not None:
+            out["hw_sync"] = self._sync_monitor.status()
+        return out

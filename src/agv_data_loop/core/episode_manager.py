@@ -180,6 +180,8 @@ class ActiveEpisodeRecorder:
             keyframes_root=self.staging_dir / "keyframes",
             interval_s=kf_interval,
         )
+        self._sensor_offsets_ms: Dict[str, List[float]] = {}
+        self._anchor_counts: Dict[str, int] = {}
 
     @property
     def num_frames(self) -> int:
@@ -235,6 +237,11 @@ class ActiveEpisodeRecorder:
         if self.first_slot_time is None:
             self.first_slot_time = frame.slot_time
         self.last_slot_time = frame.slot_time
+        anchor = str(frame.anchor_source or "unknown")
+        self._anchor_counts[anchor] = self._anchor_counts.get(anchor, 0) + 1
+        for sname, sval in frame.sensors.items():
+            if sval.status != "skip":
+                self._sensor_offsets_ms.setdefault(sname, []).append(float(sval.offset_ms))
 
         state_vecs: Dict[str, Optional[np.ndarray]] = {}
         drive_mode = -1
@@ -355,6 +362,20 @@ class ActiveEpisodeRecorder:
         filtered_align_stats = {
             k: v for k, v in alignment_stats.items() if k in recorded_sensor_names
         }
+        alignment_offset_ms: Dict[str, Dict[str, Any]] = {}
+        for sname in sorted(recorded_sensor_names):
+            vals = self._sensor_offsets_ms.get(sname)
+            if not vals:
+                continue
+            arr = np.asarray(vals, dtype=np.float64)
+            abs_arr = np.abs(arr)
+            alignment_offset_ms[sname] = {
+                "n": int(len(arr)),
+                "mean_ms": round(float(arr.mean()), 3),
+                "p50_ms": round(float(np.median(arr)), 3),
+                "abs_p95_ms": round(float(np.percentile(abs_arr, 95)), 3),
+                "abs_max_ms": round(float(abs_arr.max()), 3),
+            }
 
         metadata = {
             "schema_version": "agv_data_loop_v1",
@@ -384,6 +405,8 @@ class ActiveEpisodeRecorder:
             "context": ctx_summary,
             "task_context": task_context,
             "alignment_stats": filtered_align_stats,
+            "alignment_anchors": dict(self._anchor_counts),
+            "alignment_offset_ms": alignment_offset_ms,
             "raw_stream_counts": raw_counts,
             "raw_can": raw_can_meta,
             "raw_can_counts": raw_can_counts,
